@@ -34,7 +34,7 @@ jobs:
               grep -nE 'versionCode|versionName' "$f" || true
             fi
           done
-          grep -rn '\.Class' app/src/main/java || true; find app/src/main/java -name '*.kt' -exec sed -i -E 's/\.Class([^A-Za-z0-9_])/::class.java\1/g; s/::Class([^A-Za-z0-9_])/::class.java\1/g' {} +; grep -rn 'class.java' app/src/main/java || true; nl -ba app/src/main/java/com/slate/app/OverlayService.kt | sed -n '50,65p' || true; ls -la
+          grep -rn '\.Class' app/src/main/java || true; find app/src/main/java -name '*.kt' -exec sed -i -E 's/\.Class([^A-Za-z0-9_])/::class.java\1/g; s/::Class([^A-Za-z0-9_])/::class.java\1/g' {} +; grep -rn 'class.java' app/src/main/java || true; python3 -c "import pathlib,re; p=pathlib.Path('app/src/main/java/com/slate/app/OverlayService.kt'); s=p.read_text(); s=re.sub(r'^[ 	]*private class Stroke\(.*\)'+chr(10),'',s,flags=re.M); s=re.sub(r'^([ 	]*)inner class DrawView',lambda m:m.group(1)+'private class Stroke(val path: Path, val paint: Paint)'+chr(10)+m.group(1)+'inner class DrawView',s,count=1,flags=re.M); p.write_text(s)"; nl -ba app/src/main/java/com/slate/app/OverlayService.kt | sed -n '50,65p' || true; ls -la
       - name: Publish website files from zip
         run: |
           WEB=$(find /tmp/slate-src -maxdepth 4 -name index.html -not -path '*android-wrapper*' -print | head -n1)
