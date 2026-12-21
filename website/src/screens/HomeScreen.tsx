@@ -220,7 +220,7 @@ export function HomeScreen() {
             className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-black/5">
             <Search size={24} />
           </button>
-          <button type="button" aria-label="Theme Store" onClick={() => setActiveTab('SETTINGS')}
+          <button type="button" aria-label="Theme Store" onClick={() => setOverlayScreen('THEME_STORE')}
             className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-black/5"
             style={{ color: resolvedTheme.accent }}>
             <Palette size={24} />

@@ -64,6 +64,10 @@ import { SettingsScreen } from './screens/SettingsScreen';
 import { GlobalSearchScreen, RecycleBinScreen } from './screens/GlobalSearchAndRecycleScreens';
 import { CameraScanScreen } from './screens/CameraScanScreen';
 import { AppLockScreen, SplashOverlay } from './screens/SplashAndLockScreen';
+import { ThemeStoreScreen } from './screens/ThemeStoreScreen';
+import { EditorSettingsScreen } from './screens/EditorSettingsScreen';
+import { OnboardingScreen } from './screens/OnboardingScreen';
+import { RecordingStudioDialog, RecordingsLibraryDialog } from './components/RecordingStudio';
 import { AnnotationCanvas, type CanvasTextSpan } from './components/AnnotationCanvas';
 import { ResourceLibraryPanel } from './components/ResourceLibrary';
 import { ThumbnailSidebar } from './components/ThumbnailSidebar';
@@ -1100,6 +1104,41 @@ function EditorView() {
   return (
     <div className="fixed inset-0 z-40 flex flex-col"
       style={{ background: resolvedTheme.backgroundCss, color: resolvedTheme.text }}>
+      {/* Blueprint TopTabsBar (3 modes, dirty dot #F59E0B) */}
+      {!hideBars && settings.topTabsMode !== 'ALWAYS_OFF' && (
+        <div className="flex items-center gap-1.5 px-2 py-1.5 border-b overflow-x-auto no-scrollbar shrink-0"
+          style={{ background: resolvedTheme.surface, borderColor: resolvedTheme.dockBorder }}>
+          {(() => {
+            let tabs: string[] = [];
+            try { tabs = JSON.parse(localStorage.getItem('slate_open_tabs_v1') ?? '[]'); } catch { tabs = []; }
+            if (!tabs.includes(docId)) { tabs = [...tabs, docId].slice(-8); try { localStorage.setItem('slate_open_tabs_v1', JSON.stringify(tabs)); } catch { /* quota */ } }
+            return tabs.map(id => {
+              const d = app.documents.find(x => x.id === id);
+              if (!d) return null;
+              const active = id === docId;
+              return (
+                <span key={id} className="flex items-center gap-1.5 pl-3 pr-1.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0"
+                  style={active ? { background: resolvedTheme.accent, color: resolvedTheme.accentFg } : { background: resolvedTheme.surface2, color: resolvedTheme.text }}>
+                  <button type="button" onClick={() => { if (!active) app.openDocumentEditor(id, 0); }} className="max-w-36 truncate">{d.name}</button>
+                  {active && dirty && <span className="w-2 h-2 rounded-full shrink-0" style={{ background: '#F59E0B' }} />}
+                  <button type="button" aria-label="Close tab" className="p-0.5 rounded-full"
+                    onClick={() => { const next = tabs.filter(t => t !== id); try { localStorage.setItem('slate_open_tabs_v1', JSON.stringify(next)); } catch { /* quota */ } if (active) requestExit(); }}>
+                    <X size={12} />
+                  </button>
+                </span>
+              );
+            });
+          })()}
+          {!dirty && settings.autoSaveEnabled && (
+            <span className="ml-auto px-2.5 py-1 rounded-full text-[11px] font-bold text-white whitespace-nowrap shrink-0" style={{ background: '#15803D' }}>✓ Auto-Saved</span>
+          )}
+        </div>
+      )}
+      {!hideBars && settings.limitedMode && (
+        <div className="px-3 py-1.5 text-[11px] font-semibold shrink-0" style={{ background: '#FEF3C7', color: '#92400E' }}>
+          Limited Mode — no sync folder connected. Connect one in Settings to sync and replace originals.
+        </div>
+      )}
       {/* Top bar */}
       {!hideBars && (
         <header className="flex items-center gap-1.5 px-2.5 py-2 border-b backdrop-blur-xl shrink-0"
@@ -1909,12 +1948,11 @@ function EditorView() {
         }}
         onClose={() => setDialog(null)}
       />
-      <RecordingSetupModal
+      <RecordingStudioDialog
         open={dialog === 'RECORDING'}
+        documentId={docId}
         cleanMode={cleanRecord}
         onCleanModeChange={setCleanRecord}
-        recordings={recordings}
-        onFinished={(r) => setRecordings((prev) => [r, ...prev])}
         onClose={() => setDialog(null)}
       />
       {dialog === 'FULLSCREEN_EDIT' && selectedAnns.length > 0 && (
@@ -1990,7 +2028,8 @@ function EditorView() {
           </div>
         </div>
       )}
-      {dialog === 'SAVED_RECORDINGS' && (
+      <RecordingsLibraryDialog open={dialog === 'SAVED_RECORDINGS'} onClose={() => setDialog(null)} />
+      {false && dialog === 'SAVED_RECORDINGS' && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-3"
           onClick={() => setDialog(null)}>
           <div className="w-full max-w-lg max-h-[85vh] overflow-y-auto rounded-2xl border shadow-2xl p-4 space-y-3"
@@ -2223,8 +2262,54 @@ function Shell() {
   const {
     appReady, unlocked, activeTab, setActiveTab, overlayScreen, setOverlayScreen,
     editingDocId, resolvedTheme, strings, toasts, dismissToast, busyProgress,
+    settings, lockAppNow, refreshLibrary, recentDocuments, openDocumentEditor, createNotebookOrWhiteboard,
   } = useApp();
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 600);
+  useEffect(() => {
+    const onResize = () => setWide(window.innerWidth >= 600);
+    window.addEventListener('resize', onResize);
+    // ON_RESUME workspace rescan + ON_STOP lock timeout (blueprint)
+    let hiddenAt = 0;
+    const onVis = () => {
+      if (document.hidden) hiddenAt = Date.now();
+      else {
+        void refreshLibrary();
+        const timeout = settings.secureLockTimeoutSec ?? 60;
+        if (settings.appLockEnabled && hiddenAt && Date.now() - hiddenAt >= timeout * 1000) lockAppNow();
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    // FLAG_SECURE bridge
+    try { (window as never as { SlateNative?: { setBlockScreenshots?: (b: boolean) => void } }).SlateNative?.setBlockScreenshots?.(!!settings.blockScreenshots); } catch { /* web */ }
+    return () => { window.removeEventListener('resize', onResize); document.removeEventListener('visibilitychange', onVis); };
+  }, [settings.appLockEnabled, settings.secureLockTimeoutSec, settings.blockScreenshots, lockAppNow, refreshLibrary]);
 
+  useEffect(() => {
+    // Native widget/shortcuts/intents contract
+    try {
+      const native = (window as never as { SlateNative?: { updateWidgetRecents?: (j: string) => void } }).SlateNative;
+      native?.updateWidgetRecents?.(JSON.stringify(recentDocuments.slice(0, 2).map(d => ({ id: d.id, title: d.name }))));
+    } catch { /* web */ }
+    const handle = (detail: { action?: string; docId?: string }) => {
+      if (!detail?.action) return;
+      if (detail.action === 'scan') setOverlayScreen('SCANNER');
+      else if (detail.action === 'open_last' && recentDocuments[0]) openDocumentEditor(recentDocuments[0].id, 0);
+      else if (detail.action === 'open_doc' && detail.docId) openDocumentEditor(detail.docId, 0);
+      else if (detail.action === 'new_pdf') {
+        void createNotebookOrWhiteboard({ title: 'Untitled Notebook', pageCount: 1, pageSize: settings.defaultPageSize, orientation: settings.defaultPageOrientation, template: settings.defaultPagePattern, coverStyle: 'NONE', pageColorArgb: settings.pageBgColorArgb, openImmediately: true });
+      } else if (detail.action === 'page_prev' || detail.action === 'page_next') {
+        window.dispatchEvent(new CustomEvent('slate-editor-page-nav', { detail: detail.action }));
+      }
+    };
+    const onAction = (e: Event) => handle((e as CustomEvent).detail ?? {});
+    window.addEventListener('slate-pending-action', onAction);
+    try {
+      const pending = localStorage.getItem('slate_pending_action');
+      if (pending) { localStorage.removeItem('slate_pending_action'); handle(JSON.parse(pending)); }
+    } catch { /* ignore */ }
+    return () => window.removeEventListener('slate-pending-action', onAction);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appReady]);
   if (!appReady) return <SplashOverlay />;
   if (!unlocked) return <AppLockScreen />;
   if (editingDocId) return <EditorView key={editingDocId} />;
@@ -2232,19 +2317,41 @@ function Shell() {
   return (
     <div className="min-h-full w-full"
       style={{ background: resolvedTheme.backgroundCss, color: resolvedTheme.text }}>
-      <main className="pb-28">
+      <OnboardingScreen />
+      {wide && (
+        <nav aria-label="Navigation rail" className="fixed left-0 top-0 bottom-0 z-30 w-[76px] flex flex-col items-center gap-1 py-4 border-r backdrop-blur-xl"
+          style={{ background: resolvedTheme.dockBg, borderColor: resolvedTheme.dockBorder }}>
+          {TABS.map(({ id, labelKey, Icon }) => {
+            const selected = activeTab === id;
+            return (
+              <button key={id} type="button" onClick={() => setActiveTab(id)}
+                className="w-16 flex flex-col items-center gap-0.5 py-2 text-[11px] transition active:scale-95"
+                style={{ color: selected ? resolvedTheme.accent : resolvedTheme.muted, fontWeight: selected ? 700 : 500 }}>
+                <span className="flex items-center justify-center w-14 h-8 rounded-full" style={selected ? { background: resolvedTheme.dockActiveBg } : undefined}><Icon size={24} /></span>
+                {strings[labelKey]}
+              </button>
+            );
+          })}
+        </nav>
+      )}
+      <main className={wide ? 'pb-10 pl-[76px]' : 'pb-28'}>
         {activeTab === 'HOME' && <HomeScreen />}
         {activeTab === 'RECENT' && <RecentScreen />}
         {activeTab === 'FAVORITES' && <FavoritesScreen />}
         {activeTab === 'SETTINGS' && <SettingsScreen />}
       </main>
 
+      {!wide && (
       <nav
-        className="fixed bottom-2.5 left-3 right-3 z-30 flex items-stretch border shadow-2xl backdrop-blur-xl max-w-7xl mx-auto"
+        className={settings.dockStyle === 'CLASSIC_BAR'
+          ? 'fixed bottom-0 left-0 right-0 z-30 flex items-stretch border-t backdrop-blur-xl'
+          : settings.dockStyle === 'SLIM_RAIL'
+            ? 'fixed bottom-2 left-8 right-8 z-30 flex items-stretch border shadow-xl backdrop-blur-xl max-w-md mx-auto'
+            : 'fixed bottom-2.5 left-3 right-3 z-30 flex items-stretch border shadow-2xl backdrop-blur-xl max-w-7xl mx-auto'}
         style={{
           background: resolvedTheme.dockBg,
           borderColor: resolvedTheme.dockBorder,
-          borderRadius: resolvedTheme.preset.radii.dockPx,
+          borderRadius: settings.dockStyle === 'CLASSIC_BAR' ? 0 : (settings.toolbarRoundness ?? resolvedTheme.preset.radii.dockPx),
         }}
       >
         {TABS.map(({ id, labelKey, Icon }) => {
@@ -2265,7 +2372,10 @@ function Shell() {
           );
         })}
       </nav>
+      )}
 
+      {overlayScreen === 'THEME_STORE' && <ThemeStoreScreen onClose={() => setOverlayScreen(null)} />}
+      {overlayScreen === 'EDITOR_SETTINGS' && <EditorSettingsScreen onClose={() => setOverlayScreen(null)} />}
       {overlayScreen === 'SEARCH' && <GlobalSearchScreen onClose={() => setOverlayScreen(null)} />}
       {overlayScreen === 'RECYCLE_BIN' && <RecycleBinScreen onClose={() => setOverlayScreen(null)} />}
       {overlayScreen === 'SCANNER' && <CameraScanScreen onClose={() => setOverlayScreen(null)} />}

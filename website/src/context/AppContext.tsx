@@ -59,7 +59,9 @@ import {
 import { downloadBlob } from '../services/ocrAndStudy';
 
 export type MainTab = 'HOME' | 'RECENT' | 'FAVORITES' | 'SETTINGS';
-export type OverlayScreen = null | 'SEARCH' | 'RECYCLE_BIN' | 'SCANNER';
+export type OverlayScreen = null | 'SEARCH' | 'RECYCLE_BIN' | 'SCANNER' | 'THEME_STORE' | 'EDITOR_SETTINGS';
+/** Blueprint 11 routes */
+export type SlateRoute = 'SplashRoute'|'HomeRoute'|'RecentRoute'|'FavoritesRoute'|'SettingsRoute'|'EditorSettingsRoute'|'ThemeStoreRoute'|'SearchRoute'|'RecycleBinRoute'|'ScannerRoute'|'EditorRoute';
 
 export interface BusyProgressState {
   label: string;
@@ -218,7 +220,9 @@ interface AppContextValue {
   addVaultDocument: (docId: string) => Promise<boolean>;
   readVaultItem: (id: string) => Promise<Uint8Array | null>;
   deleteVaultItem: (id: string) => Promise<void>;
-  setAppPin: (pin: string) => Promise<void>;
+  setAppPin: (pin: string) => Promise<string>;
+  unlockWithRecoveryKey: (key: string) => Promise<boolean>;
+  unlockBiometric: () => Promise<boolean>;
   workspaceInfo: WorkspaceFolderInfo;
   connectWorkspace: () => Promise<WorkspaceFolderInfo>;
   listWorkspace: () => Promise<string[]>;
@@ -297,6 +301,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     rearmReminders();
+    void import('../services/syncEngines').then(m => new m.AutoBackupManager().checkOnStart()).catch(() => undefined);
     const onFolder = () => { setWorkspaceInfo(workspaceFolderInfo()); notify('Workspace folder connected', 'success'); };
     window.addEventListener('slate-folder-connected', onFolder);
     return () => window.removeEventListener('slate-folder-connected', onFolder);
@@ -1338,9 +1343,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const deleteVaultItem = useCallback(async (id: string) => { await db.deleteVaultItem(id); await refreshLibrary(); }, [refreshLibrary]);
   const setAppPin = useCallback(async (pin: string) => {
     const salt = generateSaltB64();
-    updateSettings({ appLockEnabled: true, appLockType: 'PIN', pinSalt: salt, pinHash: await hashPinSalted(pin, salt) });
+    const { generateRecoveryKey } = await import('../services/db');
+    const recoveryKey = generateRecoveryKey();
+    updateSettings({ appLockEnabled: true, appLockType: 'PIN', pinSalt: salt, pinHash: await hashPinSalted(pin, salt), recoveryKeyHash: await sha256Hex(recoveryKey.replace(/[^A-Za-z0-9]/g, '').toUpperCase()) });
     getSlateNative()?.setBlockScreenshots?.(settings.blockScreenshots);
+    return recoveryKey;
   }, [updateSettings, settings.blockScreenshots]);
+  const unlockWithRecoveryKey = useCallback(async (key: string) => {
+    if (!settings.recoveryKeyHash) return false;
+    const ok = (await sha256Hex(key.replace(/[^A-Za-z0-9]/g, '').toUpperCase())) === settings.recoveryKeyHash;
+    if (ok) setUnlocked(true);
+    return ok;
+  }, [settings.recoveryKeyHash]);
+  const unlockBiometric = useCallback(async () => {
+    const native = getSlateNative() as unknown as { biometricAuthenticate?: (title?: string) => boolean } | null;
+    if (native?.biometricAuthenticate) {
+      // Native BiometricPrompt resolves via slate-biometric-result event; optimistic bridge returns availability.
+      return new Promise<boolean>((resolve) => {
+        const handler = (e: Event) => { window.removeEventListener('slate-biometric-result', handler); const ok = !!(e as CustomEvent).detail?.success; if (ok) setUnlocked(true); resolve(ok); };
+        window.addEventListener('slate-biometric-result', handler);
+        if (!native.biometricAuthenticate!('Unlock SLATE')) { window.removeEventListener('slate-biometric-result', handler); resolve(false); }
+        setTimeout(() => { window.removeEventListener('slate-biometric-result', handler); resolve(false); }, 60000);
+      });
+    }
+    return false;
+  }, []);
   const connectWorkspace = useCallback(async () => {
     const info = await connectWorkspaceFolder();
     setWorkspaceInfo(info);
@@ -1498,7 +1525,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     updatePenPreset, renameSignature, deleteVersionSnapshot, restoreVersionSnapshot,
     notebookTemplates, createFromTemplate, exportTemplatePack, importTemplatePackFile,
     vaultItems, vaultUnlocked: !!vaultSecret, setupVault, unlockVault, lockVault,
-    addVaultText, addVaultDocument, readVaultItem, deleteVaultItem, setAppPin,
+    addVaultText, addVaultDocument, readVaultItem, deleteVaultItem, setAppPin, unlockWithRecoveryKey, unlockBiometric,
     workspaceInfo, connectWorkspace, listWorkspace, syncDocumentToWorkspace,
     toggleOverlay, stopOverlay, enableNotifications,
     scheduleDocumentReminder, cancelDocumentReminder, addDocumentToCalendar,

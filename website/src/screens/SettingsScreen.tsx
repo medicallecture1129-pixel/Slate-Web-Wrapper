@@ -24,6 +24,7 @@ import {
   restoreWorkspaceFromBackupZip,
 } from '../services/pdfEngine';
 import { downloadBlob } from '../services/ocrAndStudy';
+import { DriveSyncManager, AutoBackupManager } from '../services/syncEngines';
 
 export function SettingsScreen() {
   const {
@@ -40,7 +41,7 @@ export function SettingsScreen() {
     vaultItems, vaultUnlocked, setupVault, unlockVault, lockVault, addVaultText, deleteVaultItem,
     enableNotifications, notebookTemplates, createFromTemplate, exportTemplatePack, importTemplatePackFile,
     penPresets, addPenPreset, deletePenPreset, signatures, deleteSignature,
-    comments, exportBackupV2, importBackupV2File, documents: allDocs,
+    comments, exportBackupV2, importBackupV2File, documents: allDocs, setOverlayScreen,
   } = useApp();
 
   const [themeCat, setThemeCat] = useState<SlateThemeCategory>('ALL');
@@ -49,6 +50,8 @@ export function SettingsScreen() {
   const [vaultNote, setVaultNote] = useState('');
   const [recoveryKey, setRecoveryKey] = useState('');
   const [workspaceFiles, setWorkspaceFiles] = useState<string[]>([]);
+  const [driveClientId, setDriveClientId] = useState(() => settings.driveClientId ?? '');
+  const [driveStatus, setDriveStatus] = useState('');
   const [customSize, setCustomSize] = useState({ name: '', width: 210, height: 297 });
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
   const templateInputRef = useRef<HTMLInputElement | null>(null);
@@ -68,7 +71,7 @@ export function SettingsScreen() {
       );
       return;
     }
-    await setAppPin(pinInput);
+    const rk = await setAppPin(pinInput); setRecoveryKey(rk);
     setPinInput('');
     notify(settings.language === 'BANGLA' ? 'অ্যাপ লক সক্রিয় হয়েছে' : 'App Lock enabled', 'success');
   };
@@ -130,6 +133,21 @@ export function SettingsScreen() {
         <Sliders size={20} style={{ color: resolvedTheme.accent }} />
         {strings.settingsTitle}
       </h1>
+
+      <div className="grid grid-cols-2 gap-3">
+        <button type="button" onClick={() => setOverlayScreen('THEME_STORE')}
+          className="p-4 rounded-2xl font-bold text-sm text-left border" style={cardStyle}>
+          <Palette size={20} style={{ color: resolvedTheme.accent }} />
+          <span className="block mt-2">SLATE Theme Store</span>
+          <span className="block text-xs font-medium opacity-70">Themes, animations, icons, buttons</span>
+        </button>
+        <button type="button" onClick={() => setOverlayScreen('EDITOR_SETTINGS')}
+          className="p-4 rounded-2xl font-bold text-sm text-left border" style={cardStyle}>
+          <Sliders size={20} style={{ color: resolvedTheme.accent }} />
+          <span className="block mt-2">Editor Settings</span>
+          <span className="block text-xs font-medium opacity-70">Top tabs, save, stylus, accessibility</span>
+        </button>
+      </div>
 
       {/* 1. Theme Mode & Language */}
       <section className="p-4 border space-y-4" style={cardStyle}>
@@ -619,6 +637,30 @@ export function SettingsScreen() {
                 className="w-full px-2.5 py-2 rounded-xl border" style={{ background: resolvedTheme.surface2, borderColor: resolvedTheme.border, color: resolvedTheme.text }} /></label>
           ))}
         </div>
+      </section>
+
+      {/* Google Drive sync + 24h auto-backup (blueprint engines) */}
+      <section className="p-4 border space-y-3" style={cardStyle}>
+        <h2 className="text-sm font-bold">Google Drive Sync &amp; Auto-Backup</h2>
+        <p className="text-xs opacity-75">Drive sync uses your own Google OAuth Web client ID (Drive API enabled, this site as authorised origin). Files upload to “Slate Backups”; unchanged files are skipped by SHA-256, deletes are soft (trash).</p>
+        <input value={driveClientId} onChange={e => setDriveClientId(e.target.value)}
+          placeholder="Google OAuth Web client ID" autoComplete="off"
+          className="w-full px-3 py-2.5 rounded-xl border text-xs font-mono outline-none"
+          style={{ background: resolvedTheme.surface2, borderColor: resolvedTheme.border, color: resolvedTheme.text }} />
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="px-4 py-2 rounded-xl font-bold text-xs" style={{ background: resolvedTheme.surface2 }}
+            onClick={() => { try { new DriveSyncManager().setClientId(driveClientId || null); updateSettings({ driveClientId }); setDriveStatus(new DriveSyncManager().status().message); } catch (e) { notify((e as Error).message, 'error'); } }}>
+            Save client ID</button>
+          <button type="button" className="px-4 py-2 rounded-xl font-bold text-xs" style={{ background: resolvedTheme.accent, color: resolvedTheme.accentFg }}
+            onClick={async () => { const m = new DriveSyncManager(); try { await m.signIn(); const r = await m.syncWorkspaceBackup(); setDriveStatus(`Drive sync: ${r.action} ${r.file?.name ?? ''}`); notify('Workspace backup synced to Drive', 'success'); } catch (e) { setDriveStatus((e as Error).message); notify((e as Error).message, 'error'); } }}>
+            Sign in &amp; sync backup</button>
+          <button type="button" className="px-4 py-2 rounded-xl font-bold text-xs" style={{ background: resolvedTheme.surface2 }}
+            onClick={async () => { const r = await new AutoBackupManager().run({ force: true, interactive: true }); setDriveStatus(r.message); notify(r.message, ['download-started','saved-to-workspace','uploaded-to-drive','skipped-unchanged-drive'].includes(r.status) ? 'success' : 'info'); }}>
+            Run auto-backup now</button>
+        </div>
+        {driveStatus && <p className="text-xs" style={{ color: resolvedTheme.muted }}>{driveStatus}</p>}
+        <ToggleRow label="24h auto-backup" checked={!!settings.autoBackupEnabled} onChange={v => updateSettings({ autoBackupEnabled: v })} />
+        <ToggleRow label="Wi-Fi only cloud sync" checked={settings.wifiOnlyCloudSync !== false} onChange={v => updateSettings({ wifiOnlyCloudSync: v })} />
       </section>
 
       {/* 7. Vault (AES-GCM) + backup v2 */}

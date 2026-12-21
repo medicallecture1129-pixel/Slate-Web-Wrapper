@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Delete, Lock, ShieldCheck, X } from 'lucide-react';
+import { Delete, Fingerprint, KeyRound, Lock, ShieldCheck, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import slateLogoSplash from '../assets/slate_logo_splash.png';
 
@@ -17,9 +17,11 @@ export function SplashOverlay() {
 }
 
 export function AppLockScreen() {
-  const { resolvedTheme, strings, unlockApp } = useApp();
+  const { resolvedTheme, strings, unlockApp, unlockWithRecoveryKey, unlockBiometric, notify } = useApp();
   const [pin, setPin] = useState('');
   const [error, setError] = useState(false);
+  const [recoveryMode, setRecoveryMode] = useState(false);
+  const [recoveryKey, setRecoveryKey] = useState('');
 
   const pressDigit = async (d: string) => {
     if (pin.length >= 4) return;
@@ -82,7 +84,12 @@ export function AppLockScreen() {
               {d}
             </button>
           ))}
-          <div />
+          <button type="button" aria-label="Biometric unlock"
+            onClick={async () => { const ok = await unlockBiometric(); if (!ok) notify('Biometric unavailable — use PIN or recovery key', 'info'); }}
+            className="h-12 rounded-2xl flex flex-col items-center justify-center transition active:scale-95 text-[10px] font-bold"
+            style={{ background: resolvedTheme.surface2, color: resolvedTheme.accent }}>
+            <Fingerprint size={18} /> BIO
+          </button>
           <button
             type="button"
             onClick={() => pressDigit('0')}
@@ -100,6 +107,25 @@ export function AppLockScreen() {
             <Delete size={18} />
           </button>
         </div>
+        {!recoveryMode ? (
+          <button type="button" onClick={() => setRecoveryMode(true)}
+            className="text-xs font-bold flex items-center gap-1" style={{ color: resolvedTheme.accent }}>
+            <KeyRound size={13} /> Use AES-256 Recovery Key
+          </button>
+        ) : (
+          <div className="w-full space-y-2">
+            <input value={recoveryKey} onChange={e => setRecoveryKey(e.target.value)}
+              placeholder="Recovery key" autoComplete="off"
+              className="w-full px-3 py-2.5 rounded-xl border text-sm font-mono outline-none"
+              style={{ background: resolvedTheme.surface2, borderColor: resolvedTheme.border, color: resolvedTheme.text }} />
+            <button type="button" className="w-full py-2.5 rounded-xl font-bold text-sm"
+              style={{ background: resolvedTheme.accent, color: resolvedTheme.accentFg }}
+              onClick={async () => { const ok = await unlockWithRecoveryKey(recoveryKey); if (!ok) { setError(true); notify('Wrong recovery key', 'error'); } }}>
+              Unlock with Recovery Key
+            </button>
+            <button type="button" onClick={() => setRecoveryMode(false)} className="w-full text-xs font-semibold" style={{ color: resolvedTheme.muted }}>Back to PIN</button>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -522,6 +522,14 @@ export interface AppSettings {
   highlighterPalette: number[];
   laserPalette: number[];
   pageColorPalette: number[];
+  // Blueprint customization (ThemeStoreModels)
+  uiFont?: string; iconPack?: string; toolIconStyle?: string; surfaceStyle?: string;
+  bgAnimation?: string; buttonStyle?: string; buttonShape?: string; borderStyle?: string;
+  iconFrameShape?: string; folderStyle?: string; dockStyle?: string; soundProfile?: string;
+  launcherIcon?: string; selectionRing?: string; topTabsMode?: string;
+  cardRoundness?: number; buttonRoundness?: number; borderStroke?: number;
+  toolbarRoundness?: number; glassBlur?: number; iconSlots?: Record<string,string>;
+  limitedMode?: boolean; driveClientId?: string; recoveryKeyHash?: string;
 }
 
 export const ShapeGeometryRules = {
