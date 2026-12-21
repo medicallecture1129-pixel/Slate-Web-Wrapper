@@ -30,7 +30,7 @@ jobs:
           cp -a "$SRC"/. ./
           for f in app/build.gradle.kts app/build.gradle; do
             if [ -f "$f" ]; then
-              sed -i -E 's/versionCode[[:space:]]*=[[:space:]]*[0-9]+/versionCode = 2/; s/versionName[[:space:]]*=[[:space:]]*"[^"]*"/versionName = "1.1"/' "$f"
+              sed -i -E 's/versionCode[[:space:]]*=[[:space:]]*[0-9]+/versionCode = 3/; s/versionName[[:space:]]*=[[:space:]]*"[^"]*"/versionName = "1.2"/' "$f"
               grep -nE 'versionCode|versionName' "$f" || true
             fi
           done
@@ -90,26 +90,26 @@ jobs:
           echo "APK: $APK"
           test -n "$APK"
           cp "$APK" Slate.apk
-          cp "$APK" Slate-v1.1.apk
-          ls -lh Slate.apk Slate-v1.1.apk
-          sha256sum Slate-v1.1.apk
+          cp "$APK" Slate-v1.2.apk
+          ls -lh Slate.apk Slate-v1.2.apk
+          sha256sum Slate-v1.2.apk
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort | tail -n1)
-          "$AAPT" dump badging Slate-v1.1.apk > /tmp/badging.txt
+          "$AAPT" dump badging Slate-v1.2.apk > /tmp/badging.txt
           head -n 20 /tmp/badging.txt
-          grep -q "versionCode='2'" /tmp/badging.txt
-          grep -q "versionName='1.1'" /tmp/badging.txt
-          echo "Verified Slate v1.1 versionCode 2"
+          grep -q "versionCode='3'" /tmp/badging.txt
+          grep -q "versionName='1.2'" /tmp/badging.txt
+          echo "Verified Slate v1.2 versionCode 3"
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Slate-v1.1-apk
-          path: Slate-v1.1.apk
+          name: Slate-v1.2-apk
+          path: Slate-v1.2.apk
       - name: Publish APK to release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-latest
-          name: Slate v1.1 APK
-          body: Latest Slate v1.1 (versionCode 2) debug APK built by GitHub Actions.
+          name: Slate v1.2 APK
+          body: Latest Slate v1.2 (versionCode 3) debug APK built by GitHub Actions.
           files: |
-            Slate-v1.1.apk
+            Slate-v1.2.apk
             Slate.apk
