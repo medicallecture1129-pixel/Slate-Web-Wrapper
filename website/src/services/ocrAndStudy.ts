@@ -1,6 +1,13 @@
 import { AppLanguage, PageAnnotation } from '../types/models';
 
-export type StudyAction = 'SUMMARIZE' | 'TRANSLATE_BN_EN' | 'EXPLAIN_SIMPLE' | 'GENERATE_MCQ';
+export type StudyAction =
+  | 'SUMMARIZE'
+  | 'TRANSLATE_BN_EN'
+  | 'EXPLAIN_SIMPLE'
+  | 'GENERATE_MCQ'
+  | 'FLASHCARDS'
+  | 'KEYWORDS'
+  | 'KEY_POINTS';
 
 export interface McqItem {
   question: string;
@@ -141,6 +148,31 @@ export function runOfflineStudyAssistant(
         mcqs: [],
       };
     }
+  }
+
+  if (action === 'KEYWORDS') {
+    const keywords = extractTopKeywords(clean, 20);
+    const header = lang === 'BANGLA' ? 'গুরুত্বপূর্ণ শব্দ:' : 'Key terms:';
+    return { output: `${header}\n${keywords.map((k, i) => `${i + 1}. ${k}`).join('\n')}`, mcqs: [] };
+  }
+
+  if (action === 'KEY_POINTS') {
+    const points = extractKeyPoints(sourceText, 8);
+    const header = lang === 'BANGLA' ? 'মূল পয়েন্ট:' : 'Key points:';
+    return { output: `${header}\n${points.map((p) => `• ${p}`).join('\n')}`, mcqs: [] };
+  }
+
+  if (action === 'FLASHCARDS') {
+    const cards = buildFlashcards(sourceText, 10);
+    const formatted = cards
+      .map((c, i) => `${i + 1}. Q: ${c.front}\n   A: ${c.back}`)
+      .join('\n\n');
+    return {
+      output:
+        formatted ||
+        (lang === 'BANGLA' ? 'ফ্ল্যাশকার্ড বানানোর মতো টেক্সট পাওয়া যায়নি।' : 'Not enough text to build flashcards.'),
+      mcqs: [],
+    };
   }
 
   // GENERATE_MCQ
@@ -320,4 +352,310 @@ interface SpeechRecognitionLike {
   onend: (() => void) | null;
   start: () => void;
   stop: () => void;
+}
+
+/* ================================================================== */
+/* OCR + study helpers + TTS controls                                  */
+/* Ported intent from OcrAndAiService / PdfEditorViewModel:            */
+/*  - Android used ML Kit (Latin) + Gemini Vision (Bengali). The web    */
+/*    has no bundled OCR engine and no API key, so OCR here is:        */
+/*    1) the PDF's embedded text layer when present (exact), else      */
+/*    2) the browser Shape Detection TextDetector when available       */
+/*       (Chrome/Android WebView), else an honest 'unavailable'.       */
+/*    No text is ever fabricated.                                      */
+/* ================================================================== */
+
+export interface OcrResult {
+  text: string;
+  source: 'text-layer' | 'text-detector' | 'unavailable';
+  /** Present when source is 'unavailable': why, for the UI to show. */
+  reason?: string;
+}
+
+interface DetectedTextLike {
+  rawValue?: string;
+  boundingBox?: { x: number; y: number; width: number; height: number };
+}
+
+interface TextDetectorLike {
+  detect: (source: CanvasImageSource) => Promise<DetectedTextLike[]>;
+}
+
+export function isBrowserOcrSupported(): boolean {
+  return typeof window !== 'undefined' && 'TextDetector' in window;
+}
+
+export async function recognizeTextFromCanvas(canvas: HTMLCanvasElement): Promise<OcrResult> {
+  const w = window as unknown as { TextDetector?: new () => TextDetectorLike };
+  if (!w.TextDetector) {
+    return {
+      text: '',
+      source: 'unavailable',
+      reason:
+        'This browser has no built-in OCR (TextDetector). Scanned pages need the Android app OCR or an AI key; embedded-text PDFs still work.',
+    };
+  }
+  try {
+    const detector = new w.TextDetector();
+    const blocks = await detector.detect(canvas);
+    const sorted = [...blocks].sort((a, b) => {
+      const ay = a.boundingBox?.y ?? 0;
+      const by = b.boundingBox?.y ?? 0;
+      if (Math.abs(ay - by) > 12) return ay - by;
+      return (a.boundingBox?.x ?? 0) - (b.boundingBox?.x ?? 0);
+    });
+    const text = sorted.map((b) => b.rawValue ?? '').filter(Boolean).join('\n').trim();
+    return { text, source: 'text-detector' };
+  } catch (err) {
+    return {
+      text: '',
+      source: 'unavailable',
+      reason: err instanceof Error ? err.message : 'OCR failed',
+    };
+  }
+}
+
+export async function recognizeTextFromImageDataUrl(dataUrl: string): Promise<OcrResult> {
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('Failed to decode image'));
+    el.src = dataUrl;
+  });
+  const canvas = document.createElement('canvas');
+  canvas.width = img.naturalWidth;
+  canvas.height = img.naturalHeight;
+  canvas.getContext('2d')!.drawImage(img, 0, 0);
+  return recognizeTextFromCanvas(canvas);
+}
+
+/**
+ * OCR one PDF page: exact text layer first; only rasterise + detect when the
+ * page has no usable text (scanned page), mirroring the Android flow where
+ * OCR text is saved per page for search/study.
+ */
+export async function recognizeTextFromPdfPage(
+  pdfBytes: Uint8Array,
+  pageIndex: number,
+  opts?: { password?: string; widthPx?: number },
+): Promise<OcrResult> {
+  const { extractTextFromPdfPage, renderPdfPageToCanvas } = await import('./pdfEngine');
+  const layerText = await extractTextFromPdfPage(pdfBytes, pageIndex).catch(() => '');
+  if (layerText.trim().length >= 20) {
+    return { text: layerText.trim(), source: 'text-layer' };
+  }
+  if (!isBrowserOcrSupported()) {
+    return layerText.trim()
+      ? { text: layerText.trim(), source: 'text-layer' }
+      : {
+          text: '',
+          source: 'unavailable',
+          reason:
+            'Scanned page with no text layer, and this browser has no built-in OCR (TextDetector).',
+        };
+  }
+  const canvas = document.createElement('canvas');
+  await renderPdfPageToCanvas(pdfBytes, pageIndex, canvas, opts?.widthPx ?? 1700, false, {
+    password: opts?.password,
+  });
+  const detected = await recognizeTextFromCanvas(canvas);
+  if (detected.text.trim()) return detected;
+  return layerText.trim() ? { text: layerText.trim(), source: 'text-layer' } : detected;
+}
+
+export async function recognizeTextFromPdf(
+  pdfBytes: Uint8Array,
+  opts?: {
+    password?: string;
+    pageIndices?: number[];
+    onProgress?: (done: number, total: number) => void;
+  },
+): Promise<Record<number, OcrResult>> {
+  const { getPdfInfo } = await import('./pdfEngine');
+  const info = await getPdfInfo(pdfBytes, opts?.password);
+  const indices = opts?.pageIndices ?? Array.from({ length: info.pageCount }, (_, i) => i);
+  const out: Record<number, OcrResult> = {};
+  for (let n = 0; n < indices.length; n++) {
+    out[indices[n]] = await recognizeTextFromPdfPage(pdfBytes, indices[n], opts);
+    opts?.onProgress?.(n + 1, indices.length);
+  }
+  return out;
+}
+
+/* ---------------- Offline study extras ---------------------------------- */
+
+export interface FlashcardDraft {
+  front: string;
+  back: string;
+}
+
+function splitSentences(text: string): string[] {
+  return text
+    .split(/[\n।.!?]+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 6);
+}
+
+/** Extractive key points: sentences scored by keyword frequency. */
+export function extractKeyPoints(text: string, limit = 8): string[] {
+  const sentences = splitSentences(text);
+  if (sentences.length <= limit) return sentences;
+  const keywords = new Set(extractTopKeywords(text, 24).map((k) => k.toLowerCase()));
+  const scored = sentences.map((sentence, index) => {
+    const words = sentence.toLowerCase().split(/[\s,.;:!?()[\]{}"']+/).filter(Boolean);
+    const hits = words.filter((w) => keywords.has(w)).length;
+    const score = hits / Math.sqrt(Math.max(4, words.length)) + (index < 3 ? 0.35 : 0);
+    return { sentence, index, score };
+  });
+  return scored
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .sort((a, b) => a.index - b.index)
+    .map((s) => s.sentence);
+}
+
+export function extractKeywords(text: string, limit = 20): string[] {
+  return extractTopKeywords(text, limit);
+}
+
+/** Definition-style flashcards from "X is/means/refers to Y" sentences. */
+export function buildFlashcards(text: string, limit = 10): FlashcardDraft[] {
+  const cards: FlashcardDraft[] = [];
+  const seen = new Set<string>();
+  for (const sentence of splitSentences(text)) {
+    if (cards.length >= limit) break;
+    const match =
+      /^(.{2,60}?)\s+(?:is|are|means|refers to|defined as|হলো|হচ্ছে|বলে)\s+(.+)$/i.exec(sentence);
+    if (match) {
+      const front = match[1].replace(/^(the|a|an)\s+/i, '').trim();
+      const key = front.toLowerCase();
+      if (front.length >= 2 && !seen.has(key)) {
+        seen.add(key);
+        cards.push({ front: `What is ${front}?`, back: sentence });
+        continue;
+      }
+    }
+    // Colon definitions: "Term: explanation"
+    const colon = /^([^:：]{2,50})[:：]\s*(.{10,})$/.exec(sentence);
+    if (colon && !seen.has(colon[1].trim().toLowerCase())) {
+      seen.add(colon[1].trim().toLowerCase());
+      cards.push({ front: colon[1].trim(), back: colon[2].trim() });
+    }
+  }
+  if (!cards.length) {
+    for (const point of extractKeyPoints(text, Math.min(limit, 5))) {
+      const words = point.split(/\s+/);
+      if (words.length > 6) {
+        cards.push({
+          front: `Complete: ${words.slice(0, 5).join(' ')} …`,
+          back: point,
+        });
+      }
+    }
+  }
+  return cards;
+}
+
+export function generateMcqsFromText(text: string, lang: AppLanguage, count = 4): McqItem[] {
+  const sentences = splitSentences(text);
+  return buildOfflineMcqs(sentences.length ? sentences : [text], lang).slice(0, count);
+}
+
+/* ---------------- TTS controls (speakText companion API) ---------------- */
+
+export interface SpeakOptions {
+  rate?: number;
+  pitch?: number;
+  voiceURI?: string;
+  onEnd?: () => void;
+  onError?: (message: string) => void;
+}
+
+export function listSpeechVoices(): SpeechSynthesisVoice[] {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
+  return window.speechSynthesis.getVoices();
+}
+
+export function isSpeaking(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    'speechSynthesis' in window &&
+    (window.speechSynthesis.speaking || window.speechSynthesis.pending)
+  );
+}
+
+export function pauseSpeaking(): void {
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    window.speechSynthesis.pause();
+  }
+}
+
+export function resumeSpeaking(): void {
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    window.speechSynthesis.resume();
+  }
+}
+
+/**
+ * Long-text TTS: chunks into sentences (browsers cut off single long
+ * utterances; Android capped at 3500 chars) and queues them in order.
+ * speakText() above keeps its original short-text behaviour.
+ */
+export function speakLongText(text: string, lang: AppLanguage, opts?: SpeakOptions): boolean {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return false;
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (!clean) return false;
+  window.speechSynthesis.cancel();
+  const chunks: string[] = [];
+  let current = '';
+  for (const sentence of clean.split(/(?<=[।.!?])\s+/)) {
+    if (current && (current + ' ' + sentence).length > 240) {
+      chunks.push(current);
+      current = sentence;
+    } else {
+      current = current ? `${current} ${sentence}` : sentence;
+    }
+    while (current.length > 480) {
+      chunks.push(current.slice(0, 480));
+      current = current.slice(480);
+    }
+  }
+  if (current) chunks.push(current);
+  const voiceLang = /[\u0980-\u09FF]/.test(clean) ? 'bn-BD' : lang === 'BANGLA' ? 'bn-BD' : 'en-US';
+  const voices = window.speechSynthesis.getVoices();
+  const voice =
+    voices.find((v) => v.voiceURI === opts?.voiceURI) ??
+    voices.find((v) => v.lang.toLowerCase().startsWith(voiceLang.slice(0, 2)));
+  chunks.forEach((chunk, i) => {
+    const utter = new SpeechSynthesisUtterance(chunk);
+    utter.lang = voiceLang;
+    if (voice) utter.voice = voice;
+    utter.rate = Math.max(0.5, Math.min(2.5, opts?.rate ?? 1));
+    utter.pitch = Math.max(0.5, Math.min(2, opts?.pitch ?? 1));
+    if (i === chunks.length - 1) {
+      utter.onend = () => opts?.onEnd?.();
+      utter.onerror = (ev) => opts?.onError?.(ev.error ?? 'Speech error');
+    }
+    window.speechSynthesis.speak(utter);
+  });
+  return true;
+}
+
+export function downloadBytes(bytes: Uint8Array, filename: string, mimeType = 'application/pdf'): void {
+  downloadBlob(new Blob([bytes as BlobPart], { type: mimeType }), filename);
+}
+
+/** Web Share API with file, falling back to a download. */
+export async function shareBlob(blob: Blob, filename: string, title?: string): Promise<'shared' | 'downloaded'> {
+  const nav = navigator as Navigator & {
+    canShare?: (data: { files: File[] }) => boolean;
+    share?: (data: { files: File[]; title?: string }) => Promise<void>;
+  };
+  const file = new File([blob], filename, { type: blob.type });
+  if (nav.canShare?.({ files: [file] }) && nav.share) {
+    await nav.share({ files: [file], title: title ?? filename });
+    return 'shared';
+  }
+  downloadBlob(blob, filename);
+  return 'downloaded';
 }

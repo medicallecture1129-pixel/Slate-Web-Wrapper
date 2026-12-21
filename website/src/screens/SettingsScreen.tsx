@@ -14,15 +14,11 @@ import {
 import { useApp } from '../context/AppContext';
 import { PresetSlateThemes } from '../theme/themes';
 import {
-  AppLanguage,
-  PageOrientation,
-  PageSizeOption,
-  PageTemplate,
-  SaveMode,
-  SlateThemeCategory,
-  ThemeMode,
+  AppLanguage, NotebookCoverStyle, PAGE_SIZE_CATALOG, PAGE_TEMPLATE_CATALOG, COVER_CATALOG,
+  PageOrientation, PageSizeOption, PageTemplate, PenStyle, SaveMode, SlateThemeCategory,
+  StylusButtonAction, ThemeMode, SCAN_FILTERS, ScanFilterKind, ScanQualityPreset, RecordingQualityPreset,
 } from '../types/models';
-import { db, formatFileSize, sha256Hex } from '../services/db';
+import { db, formatFileSize, isNativeWrapper, nativeOverlayState } from '../services/db';
 import {
   exportFullWorkspaceBackupZip,
   restoreWorkspaceFromBackupZip,
@@ -40,11 +36,23 @@ export function SettingsScreen() {
     lockAppNow,
     notify,
     setBusyProgress,
+    setAppPin, workspaceInfo, connectWorkspace, listWorkspace, toggleOverlay, stopOverlay,
+    vaultItems, vaultUnlocked, setupVault, unlockVault, lockVault, addVaultText, deleteVaultItem,
+    enableNotifications, notebookTemplates, createFromTemplate, exportTemplatePack, importTemplatePackFile,
+    penPresets, addPenPreset, deletePenPreset, signatures, deleteSignature,
+    comments, exportBackupV2, importBackupV2File, documents: allDocs,
   } = useApp();
 
   const [themeCat, setThemeCat] = useState<SlateThemeCategory>('ALL');
   const [pinInput, setPinInput] = useState('');
+  const [vaultSecretInput, setVaultSecretInput] = useState('');
+  const [vaultNote, setVaultNote] = useState('');
+  const [recoveryKey, setRecoveryKey] = useState('');
+  const [workspaceFiles, setWorkspaceFiles] = useState<string[]>([]);
+  const [customSize, setCustomSize] = useState({ name: '', width: 210, height: 297 });
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
+  const templateInputRef = useRef<HTMLInputElement | null>(null);
+  const backupV2InputRef = useRef<HTMLInputElement | null>(null);
 
   const filteredThemes = PresetSlateThemes.filter(
     (t) => themeCat === 'ALL' || t.category === themeCat,
@@ -60,8 +68,7 @@ export function SettingsScreen() {
       );
       return;
     }
-    const hash = await sha256Hex(pinInput);
-    updateSettings({ appLockEnabled: true, pinHash: hash });
+    await setAppPin(pinInput);
     setPinInput('');
     notify(settings.language === 'BANGLA' ? 'অ্যাপ লক সক্রিয় হয়েছে' : 'App Lock enabled', 'success');
   };
@@ -286,9 +293,7 @@ export function SettingsScreen() {
               className="w-full px-3 py-2 rounded-xl border outline-none"
               style={{ background: resolvedTheme.surface2, borderColor: resolvedTheme.border, color: resolvedTheme.text }}
             >
-              {(['A4', 'A5', 'LETTER', 'LEGAL', 'WIDESCREEN_16_9', 'STANDARD_4_3'] as PageSizeOption[]).map((s) => (
-                <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>
-              ))}
+              {PAGE_SIZE_CATALOG.map((s) => <option key={s.id} value={s.id}>{s.label} ({s.mm[0]}×{s.mm[1]}mm)</option>)}
             </select>
           </div>
           <div>
@@ -301,9 +306,7 @@ export function SettingsScreen() {
               className="w-full px-3 py-2 rounded-xl border outline-none"
               style={{ background: resolvedTheme.surface2, borderColor: resolvedTheme.border, color: resolvedTheme.text }}
             >
-              {(['BLANK', 'RULED', 'GRID', 'DOTTED', 'CORNELL', 'FOUR_LINE'] as PageTemplate[]).map((t) => (
-                <option key={t} value={t}>{t.replace(/_/g, ' ')}</option>
-              ))}
+              {PAGE_TEMPLATE_CATALOG.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
             </select>
           </div>
         </div>
@@ -480,6 +483,190 @@ export function SettingsScreen() {
           </button>
         </section>
       </div>
+      {/* 5. Notebook templates / covers / custom sizes / pen presets / signatures */}
+      <section className="p-4 border space-y-3" style={cardStyle}>
+        <h2 className="text-sm font-bold">Notebook Templates & Covers</h2>
+        <div className="flex flex-wrap gap-2 text-xs">
+          {notebookTemplates.map((t) => (
+            <button key={t.id} type="button" onClick={() => createFromTemplate(t)}
+              className="px-3 py-2 rounded-xl font-semibold border text-left"
+              style={{ background: resolvedTheme.surface2, borderColor: resolvedTheme.border }}>
+              {t.name}<span className="block opacity-60 font-normal">{t.pageSize} · {t.template.replace(/_/g, ' ')} · {t.pageCount}p</span>
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="font-semibold" style={{ color: resolvedTheme.muted }}>Default cover:</span>
+          {COVER_CATALOG.map((c) => (
+            <button key={c.id} type="button" title={c.label}
+              onClick={() => updateSettings({ defaultCoverStyle: c.id as NotebookCoverStyle })}
+              className="w-8 h-8 rounded-lg border"
+              style={{ background: c.hex, borderColor: settings.defaultCoverStyle === c.id ? resolvedTheme.accent : resolvedTheme.border,
+                boxShadow: settings.defaultCoverStyle === c.id ? `0 0 0 2px ${resolvedTheme.accent}` : undefined }} />
+          ))}
+          <button type="button" onClick={exportTemplatePack} className="px-3 py-2 rounded-xl font-bold" style={{ background: resolvedTheme.surface2 }}>Export template pack</button>
+          <button type="button" onClick={() => templateInputRef.current?.click()} className="px-3 py-2 rounded-xl font-bold" style={{ background: resolvedTheme.surface2 }}>Import pack</button>
+          <input ref={templateInputRef} type="file" accept=".json,application/json" className="hidden"
+            onChange={async (e) => { const f = e.target.files?.[0]; if (f) { try { notify(`Imported ${await importTemplatePackFile(f)} template(s)`, 'success'); } catch (err) { notify((err as Error).message, 'error'); } } e.target.value = ''; }} />
+        </div>
+        <div className="flex flex-wrap gap-2 text-xs items-center">
+          <span className="font-semibold" style={{ color: resolvedTheme.muted }}>Custom page size (mm):</span>
+          <input value={customSize.name} onChange={(e) => setCustomSize({ ...customSize, name: e.target.value })} placeholder="Name"
+            className="px-2.5 py-2 rounded-xl border w-32" style={{ background: resolvedTheme.surface2, borderColor: resolvedTheme.border, color: resolvedTheme.text }} />
+          <input type="number" value={customSize.width} onChange={(e) => setCustomSize({ ...customSize, width: Number(e.target.value) })} className="px-2.5 py-2 rounded-xl border w-20" style={{ background: resolvedTheme.surface2, borderColor: resolvedTheme.border, color: resolvedTheme.text }} />
+          <span>×</span>
+          <input type="number" value={customSize.height} onChange={(e) => setCustomSize({ ...customSize, height: Number(e.target.value) })} className="px-2.5 py-2 rounded-xl border w-20" style={{ background: resolvedTheme.surface2, borderColor: resolvedTheme.border, color: resolvedTheme.text }} />
+          <button type="button" className="px-3 py-2 rounded-xl font-bold" style={{ background: resolvedTheme.accent, color: resolvedTheme.accentFg }}
+            onClick={() => { if (customSize.width > 0 && customSize.height > 0) { updateSettings({ customPageSizes: [...settings.customPageSizes, { id: `cs_${Date.now()}`, name: customSize.name || `${customSize.width}×${customSize.height}mm`, width: customSize.width, height: customSize.height, unit: 'mm' }] }); notify('Custom size saved', 'success'); } }}>Add</button>
+          {settings.customPageSizes.map((cs) => (
+            <span key={cs.id} className="px-2.5 py-1.5 rounded-lg flex items-center gap-1.5" style={{ background: resolvedTheme.surface2 }}>
+              {cs.name} {cs.width}×{cs.height}{cs.unit}
+              <button type="button" aria-label="Delete custom size" onClick={() => updateSettings({ customPageSizes: settings.customPageSizes.filter((x) => x.id !== cs.id) })}><Trash2 size={12} /></button>
+            </span>
+          ))}
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div><label className="block font-semibold mb-1" style={{ color: resolvedTheme.muted }}>Default pen</label>
+            <select value={settings.defaultPenStyle} onChange={(e) => updateSettings({ defaultPenStyle: e.target.value as PenStyle })}
+              className="w-full px-3 py-2 rounded-xl border" style={{ background: resolvedTheme.surface2, borderColor: resolvedTheme.border, color: resolvedTheme.text }}>
+              {(['BALLPOINT', 'HARD_TIPPED', 'FOUNTAIN', 'PENCIL', 'MARKER', 'BRUSH', 'CALLIGRAPHY'] as PenStyle[]).map((p) => <option key={p} value={p}>{p.replace(/_/g, ' ')}</option>)}
+            </select></div>
+          <div><label className="block font-semibold mb-1" style={{ color: resolvedTheme.muted }}>Pen width {settings.defaultPenWidth}</label>
+            <input type="range" min={0.5} max={12} step={0.5} value={settings.defaultPenWidth} className="w-full" onChange={(e) => updateSettings({ defaultPenWidth: Number(e.target.value) })} /></div>
+          <div><label className="block font-semibold mb-1" style={{ color: resolvedTheme.muted }}>Stylus button</label>
+            <select value={settings.stylusButtonAction} onChange={(e) => updateSettings({ stylusButtonAction: e.target.value as StylusButtonAction })}
+              className="w-full px-3 py-2 rounded-xl border" style={{ background: resolvedTheme.surface2, borderColor: resolvedTheme.border, color: resolvedTheme.text }}>
+              {(['ERASER', 'LASSO', 'NEXT_TOOL'] as StylusButtonAction[]).map((a) => <option key={a} value={a}>{a.replace(/_/g, ' ')}</option>)}
+            </select></div>
+        </div>
+        <div className="flex flex-wrap gap-2 text-xs items-center">
+          <span className="font-semibold" style={{ color: resolvedTheme.muted }}>Pen presets ({penPresets.length}):</span>
+          {penPresets.map((p) => (
+            <span key={p.id} className="px-2.5 py-1.5 rounded-lg flex items-center gap-1.5" style={{ background: resolvedTheme.surface2 }}>
+              {p.name}
+              <button type="button" aria-label="Delete preset" onClick={() => deletePenPreset(p.id)}><Trash2 size={12} /></button>
+            </span>
+          ))}
+          <button type="button" className="px-3 py-1.5 rounded-lg font-bold" style={{ background: resolvedTheme.surface2 }}
+            onClick={() => addPenPreset({ name: `${settings.defaultPenStyle.replace(/_/g, ' ')} ${settings.defaultPenWidth}`, tool: 'PEN', penStyle: settings.defaultPenStyle, colorArgb: settings.defaultPenColor, width: settings.defaultPenWidth, opacity: settings.defaultPenOpacity, sortOrder: penPresets.length })}>
+            Save current pen as preset</button>
+        </div>
+        {signatures.length > 0 && (
+          <div className="flex flex-wrap gap-2 text-xs items-center">
+            <span className="font-semibold" style={{ color: resolvedTheme.muted }}>Saved signatures ({signatures.length}):</span>
+            {signatures.map((sig) => (
+              <span key={sig.id} className="px-2.5 py-1.5 rounded-lg flex items-center gap-2" style={{ background: resolvedTheme.surface2 }}>
+                <img src={sig.imageDataUrl} alt={sig.name} className="h-6 bg-white rounded" />{sig.name}
+                <button type="button" aria-label="Delete signature" onClick={() => deleteSignature(sig.id)}><Trash2 size={12} /></button>
+              </span>
+            ))}
+          </div>
+        )}
+        <div className="text-xs opacity-70">Comments in library: {comments.length} · Documents: {allDocs.length}</div>
+      </section>
+
+      {/* 6. Workspace folder, overlay, notifications, recording, scanner defaults */}
+      <section className="p-4 border space-y-3" style={cardStyle}>
+        <h2 className="text-sm font-bold">Workspace Folder, Overlay & Device</h2>
+        <div className="text-xs opacity-80">
+          {workspaceInfo.connected
+            ? `Connected: ${workspaceInfo.name} (via ${workspaceInfo.via === 'native' ? 'Android folder picker' : 'browser File System Access'})`
+            : isNativeWrapper() ? 'No folder connected yet — pick one to sync .slate files there.'
+            : 'No folder connected. Chrome/Edge can connect a real folder; other browsers use ZIP/.slate export below.'}
+        </div>
+        <div className="flex flex-wrap gap-2 text-xs">
+          <button type="button" className="px-3.5 py-2 rounded-xl font-bold" style={{ background: resolvedTheme.accent, color: resolvedTheme.accentFg }}
+            onClick={async () => { const info = await connectWorkspace(); if (!info.connected) notify('Folder connect unavailable in this browser — use backup export', 'info'); else setWorkspaceFiles(await listWorkspace()); }}>
+            Connect folder</button>
+          <button type="button" className="px-3.5 py-2 rounded-xl font-bold" style={{ background: resolvedTheme.surface2 }}
+            onClick={async () => setWorkspaceFiles(await listWorkspace())}>List folder files</button>
+          <button type="button" className="px-3.5 py-2 rounded-xl font-bold" style={{ background: resolvedTheme.surface2 }}
+            onClick={() => { const r = toggleOverlay(); updateSettings({ overlayEnabled: r === 'native' }); if (r === 'unavailable') notify('Drawing overlay needs the Android wrapper app (SYSTEM_ALERT_WINDOW)', 'info'); }}>
+            Toggle drawing overlay{isNativeWrapper() ? ` (${nativeOverlayState()})` : ''}</button>
+          <button type="button" className="px-3.5 py-2 rounded-xl font-bold" style={{ background: resolvedTheme.surface2 }}
+            onClick={() => { stopOverlay(); updateSettings({ overlayEnabled: false }); }}>Stop overlay</button>
+          <button type="button" className="px-3.5 py-2 rounded-xl font-bold" style={{ background: resolvedTheme.surface2 }}
+            onClick={async () => notify(`Notification permission: ${await enableNotifications()}`, 'info')}>Enable notifications</button>
+        </div>
+        {workspaceFiles.length > 0 && <div className="text-xs max-h-28 overflow-y-auto space-y-0.5">{workspaceFiles.map((f) => <div key={f} className="truncate">📄 {f}</div>)}</div>}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div><label className="block font-semibold mb-1" style={{ color: resolvedTheme.muted }}>Recording quality</label>
+            <select value={settings.recordingQuality ?? 'HD_720'} onChange={(e) => updateSettings({ recordingQuality: e.target.value as RecordingQualityPreset })}
+              className="w-full px-3 py-2 rounded-xl border" style={{ background: resolvedTheme.surface2, borderColor: resolvedTheme.border, color: resolvedTheme.text }}>
+              {(['SD_480', 'HD_720', 'FHD_1080'] as RecordingQualityPreset[]).map((q) => <option key={q} value={q}>{q.replace('_', ' ')}</option>)}
+            </select></div>
+          <div><label className="block font-semibold mb-1" style={{ color: resolvedTheme.muted }}>Scanner filter</label>
+            <select value={settings.scannerDefaultFilter ?? 'ENHANCE'} onChange={(e) => updateSettings({ scannerDefaultFilter: e.target.value as ScanFilterKind })}
+              className="w-full px-3 py-2 rounded-xl border" style={{ background: resolvedTheme.surface2, borderColor: resolvedTheme.border, color: resolvedTheme.text }}>
+              {SCAN_FILTERS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+            </select></div>
+          <div><label className="block font-semibold mb-1" style={{ color: resolvedTheme.muted }}>Scanner quality</label>
+            <select value={settings.scannerQuality ?? 'FULL_HD'} onChange={(e) => updateSettings({ scannerQuality: e.target.value as ScanQualityPreset })}
+              className="w-full px-3 py-2 rounded-xl border" style={{ background: resolvedTheme.surface2, borderColor: resolvedTheme.border, color: resolvedTheme.text }}>
+              {(['HD', 'FULL_HD', 'MAX'] as ScanQualityPreset[]).map((q) => <option key={q} value={q}>{q.replace('_', ' ')}</option>)}
+            </select></div>
+        </div>
+        <ToggleRow label="Record microphone with canvas recording" checked={settings.recordingMicEnabled !== false} onChange={(v) => updateSettings({ recordingMicEnabled: v })} />
+        <ToggleRow label="Calendar reminders (.ics / native calendar)" checked={!!settings.calendarRemindersEnabled} onChange={(v) => updateSettings({ calendarRemindersEnabled: v })} />
+        <ToggleRow label="Auto backup reminder" checked={!!settings.autoBackupEnabled} onChange={(v) => updateSettings({ autoBackupEnabled: v })} />
+        <ToggleRow label="Block screenshots (Android wrapper only)" checked={settings.blockScreenshots} onChange={(v) => updateSettings({ blockScreenshots: v })} />
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+          {([['Auto-save interval (s)', 'autoSaveIntervalSec', 5, 120], ['Recycle bin days', 'recycleBinDays', 1, 90],
+             ['Max version snapshots', 'maxVersionHistory', 1, 50], ['Lock timeout (s)', 'secureLockTimeoutSec', 0, 600]] as const).map(([label, key, min, max]) => (
+            <label key={key} className="block"><span className="font-semibold block mb-1" style={{ color: resolvedTheme.muted }}>{label}</span>
+              <input type="number" min={min} max={max} value={Number(settings[key] ?? 0)}
+                onChange={(e) => updateSettings({ [key]: Math.min(max, Math.max(min, Number(e.target.value))) })}
+                className="w-full px-2.5 py-2 rounded-xl border" style={{ background: resolvedTheme.surface2, borderColor: resolvedTheme.border, color: resolvedTheme.text }} /></label>
+          ))}
+        </div>
+      </section>
+
+      {/* 7. Vault (AES-GCM) + backup v2 */}
+      <section className="p-4 border space-y-3" style={cardStyle}>
+        <h2 className="text-sm font-bold flex items-center gap-2"><Shield size={16} style={{ color: resolvedTheme.accent }} /> Vault (AES-256-GCM)</h2>
+        <p className="text-xs opacity-75">Vault items are encrypted with PBKDF2 + AES-GCM before storage. The password is never stored — losing it means losing the vault.</p>
+        <div className="flex flex-wrap gap-2 text-xs">
+          <input type="password" value={vaultSecretInput} onChange={(e) => setVaultSecretInput(e.target.value)}
+            placeholder={settings.vaultEnabled ? 'Vault password' : 'Create vault password (min 6)'}
+            className="flex-1 min-w-[180px] px-3 py-2 rounded-xl border" style={{ background: resolvedTheme.surface2, borderColor: resolvedTheme.border, color: resolvedTheme.text }} />
+          {!settings.vaultEnabled ? (
+            <button type="button" className="px-4 py-2 rounded-xl font-bold" style={{ background: resolvedTheme.accent, color: resolvedTheme.accentFg }}
+              onClick={async () => { if (vaultSecretInput.length < 6) { notify('Use at least 6 characters', 'error'); return; } setRecoveryKey(await setupVault(vaultSecretInput)); setVaultSecretInput(''); notify('Vault created', 'success'); }}>Create vault</button>
+          ) : vaultUnlocked ? (
+            <button type="button" className="px-4 py-2 rounded-xl font-bold" style={{ background: resolvedTheme.surface2 }} onClick={lockVault}>Lock vault</button>
+          ) : (
+            <button type="button" className="px-4 py-2 rounded-xl font-bold" style={{ background: resolvedTheme.accent, color: resolvedTheme.accentFg }}
+              onClick={async () => { const ok = await unlockVault(vaultSecretInput); notify(ok ? 'Vault unlocked' : 'Wrong vault password', ok ? 'success' : 'error'); setVaultSecretInput(''); }}>Unlock vault</button>
+          )}
+        </div>
+        {recoveryKey && <div className="text-xs p-3 rounded-xl font-mono break-all" style={{ background: resolvedTheme.surface2 }}>Recovery key (save it now, shown once): {recoveryKey}</div>}
+        {vaultUnlocked && (
+          <div className="flex flex-wrap gap-2 text-xs">
+            <input value={vaultNote} onChange={(e) => setVaultNote(e.target.value)} placeholder="Secret note to encrypt…"
+              className="flex-1 min-w-[180px] px-3 py-2 rounded-xl border" style={{ background: resolvedTheme.surface2, borderColor: resolvedTheme.border, color: resolvedTheme.text }} />
+            <button type="button" className="px-4 py-2 rounded-xl font-bold" style={{ background: resolvedTheme.accent, color: resolvedTheme.accentFg }}
+              onClick={async () => { if (vaultNote.trim() && await addVaultText(`Note ${new Date().toLocaleString()}`, vaultNote)) { setVaultNote(''); notify('Encrypted into vault', 'success'); } }}>Encrypt note</button>
+          </div>
+        )}
+        <div className="text-xs space-y-1">
+          {vaultItems.map((v) => (
+            <div key={v.id} className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl" style={{ background: resolvedTheme.surface2 }}>
+              <span className="truncate">🔒 {v.name} · {formatFileSize(v.sizeBytes)}</span>
+              <button type="button" aria-label="Delete vault item" onClick={() => deleteVaultItem(v.id)}><Trash2 size={13} /></button>
+            </div>
+          ))}
+          {vaultItems.length === 0 && <div className="opacity-60">No vault items yet.</div>}
+        </div>
+        <div className="flex flex-wrap gap-2 text-xs">
+          <button type="button" className="px-3.5 py-2 rounded-xl font-bold flex items-center gap-1.5" style={{ background: resolvedTheme.surface2 }} onClick={exportBackupV2}>
+            <Download size={14} /> Backup extras v2 (comments, vault, recordings…)</button>
+          <button type="button" className="px-3.5 py-2 rounded-xl font-bold flex items-center gap-1.5" style={{ background: resolvedTheme.surface2 }} onClick={() => backupV2InputRef.current?.click()}>
+            <Upload size={14} /> Import backup v2</button>
+          <input ref={backupV2InputRef} type="file" accept=".json,application/json" className="hidden"
+            onChange={async (e) => { const f = e.target.files?.[0]; if (f) { try { notify(`Imported ${await importBackupV2File(f)} record(s)`, 'success'); } catch (err) { notify((err as Error).message, 'error'); } } e.target.value = ''; }} />
+        </div>
+      </section>
+
     </div>
   );
 }

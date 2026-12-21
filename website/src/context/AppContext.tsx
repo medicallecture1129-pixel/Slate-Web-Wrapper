@@ -24,10 +24,25 @@ import {
   StudySessionEntity,
   TagEntity,
   VersionSnapshotEntity,
+  NoteCommentEntity,
+  DocumentLinkEntity,
+  SmartFolderEntity,
+  VaultItemEntity,
+  RecordingEntity,
+  NotebookTemplateDef,
+  BUILTIN_NOTEBOOK_TEMPLATES,
+  WorkspaceFolderInfo,
 } from '../types/models';
 import { AppStrings, getStrings } from '../i18n/strings';
 import { ResolvedSlateTheme, resolveSlateTheme } from '../theme/themes';
-import { db, loadSettings, saveSettings, sha256Hex, todayDateKey, uid } from '../services/db';
+import {
+  db, loadSettings, saveSettings, sha256Hex, todayDateKey, uid,
+  generateSaltB64, makeVaultVerifier, checkVaultSecret, vaultEncryptBytes, vaultDecryptBytes,
+  hashPinSalted, connectWorkspaceFolder, workspaceFolderInfo, listWorkspaceFiles, writeWorkspaceFile,
+  toggleNativeOverlay, stopNativeOverlay, scheduleReminder, cancelReminder, loadReminders, rearmReminders,
+  requestNotificationPermission, showNotification, addToCalendar, exportBackupV2Json, importBackupV2Json,
+  startCanvasRecording, startAudioRecording, blobToDataUrlLocal, CanvasRecorderHandle, getSlateNative,
+} from '../services/db';
 import {
   createBlankOrNotebookPdf,
   createPdfFromImages,
@@ -172,6 +187,55 @@ interface AppContextValue {
   recordStudySession: (documentId: string, pagesRead: number, durationSeconds: number) => Promise<void>;
   saveVersionSnapshot: (docId: string, label: string, annotations: PageAnnotation[], backgrounds: Record<number, PageBackgroundSpec>, pageCount: number, sizeBytes: number) => Promise<void>;
   getVersionsForDoc: (docId: string) => Promise<VersionSnapshotEntity[]>;
+  // Editor-adjacent port (additive)
+  comments: NoteCommentEntity[];
+  addComment: (documentId: string, pageIndex: number, body: string, authorName?: string) => Promise<NoteCommentEntity>;
+  updateComment: (id: string, patch: Partial<NoteCommentEntity>) => Promise<void>;
+  deleteComment: (id: string) => Promise<void>;
+  documentLinks: DocumentLinkEntity[];
+  addDocumentLink: (sourceDocumentId: string, targetDocumentId: string, pageIndex?: number, label?: string) => Promise<void>;
+  deleteDocumentLink: (id: string) => Promise<void>;
+  smartFolders: SmartFolderEntity[];
+  addSmartFolder: (f: Omit<SmartFolderEntity, 'id' | 'createdAt'>) => Promise<void>;
+  deleteSmartFolder: (id: string) => Promise<void>;
+  toggleBookmark: (documentId: string, pageIndex: number, title?: string) => Promise<boolean>;
+  renameBookmark: (id: string, title: string) => Promise<void>;
+  deleteBookmarkById: (id: string) => Promise<void>;
+  updatePenPreset: (preset: PenPresetEntity) => Promise<void>;
+  renameSignature: (id: string, name: string) => Promise<void>;
+  deleteVersionSnapshot: (id: string) => Promise<void>;
+  restoreVersionSnapshot: (versionId: string) => Promise<boolean>;
+  notebookTemplates: NotebookTemplateDef[];
+  createFromTemplate: (t: NotebookTemplateDef, title?: string) => Promise<DocumentEntity>;
+  exportTemplatePack: () => Promise<void>;
+  importTemplatePackFile: (file: File) => Promise<number>;
+  vaultItems: VaultItemEntity[];
+  vaultUnlocked: boolean;
+  setupVault: (secret: string) => Promise<string>;
+  unlockVault: (secret: string) => Promise<boolean>;
+  lockVault: () => void;
+  addVaultText: (name: string, text: string) => Promise<boolean>;
+  addVaultDocument: (docId: string) => Promise<boolean>;
+  readVaultItem: (id: string) => Promise<Uint8Array | null>;
+  deleteVaultItem: (id: string) => Promise<void>;
+  setAppPin: (pin: string) => Promise<void>;
+  workspaceInfo: WorkspaceFolderInfo;
+  connectWorkspace: () => Promise<WorkspaceFolderInfo>;
+  listWorkspace: () => Promise<string[]>;
+  syncDocumentToWorkspace: (docId: string) => Promise<boolean>;
+  toggleOverlay: () => 'native' | 'unavailable';
+  stopOverlay: () => void;
+  enableNotifications: () => Promise<string>;
+  scheduleDocumentReminder: (docId: string, atMs: number) => void;
+  cancelDocumentReminder: (docId: string) => void;
+  addDocumentToCalendar: (docId: string, atMs: number) => 'native' | 'ics';
+  recordings: RecordingEntity[];
+  startRecording: (canvas: HTMLCanvasElement, documentId?: string | null) => Promise<CanvasRecorderHandle>;
+  finishRecording: (handle: CanvasRecorderHandle, title: string, documentId?: string | null) => Promise<RecordingEntity>;
+  recordVoiceNote: (documentId: string, pageIndex: number) => Promise<{ stop: () => Promise<void> }>;
+  deleteRecording: (id: string) => Promise<void>;
+  exportBackupV2: () => Promise<void>;
+  importBackupV2File: (file: File) => Promise<number>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -198,6 +262,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [bookmarks, setBookmarks] = useState<BookmarkEntity[]>([]);
   const [audioNotes, setAudioNotes] = useState<AudioNoteEntity[]>([]);
   const [pageOcrList, setPageOcrList] = useState<PageOcrEntity[]>([]);
+  const [comments, setComments] = useState<NoteCommentEntity[]>([]);
+  const [documentLinks, setDocumentLinks] = useState<DocumentLinkEntity[]>([]);
+  const [smartFolders, setSmartFolders] = useState<SmartFolderEntity[]>([]);
+  const [vaultItems, setVaultItems] = useState<VaultItemEntity[]>([]);
+  const [recordings, setRecordings] = useState<RecordingEntity[]>([]);
+  const [customTemplates, setCustomTemplates] = useState<NotebookTemplateDef[]>(() => {
+    try { return JSON.parse(localStorage.getItem('slate_custom_templates_v1') ?? '[]'); } catch { return []; }
+  });
+  const [vaultSecret, setVaultSecret] = useState<string | null>(null);
+  const [workspaceInfo, setWorkspaceInfo] = useState<WorkspaceFolderInfo>(() => workspaceFolderInfo());
 
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
   const [smartFilter, setSmartFilter] = useState<SmartFilter>('NONE');
@@ -219,6 +293,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const handler = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
     mq.addEventListener('change', handler);
     return () => mq.removeEventListener('change', handler);
+  }, []);
+
+  useEffect(() => {
+    rearmReminders();
+    const onFolder = () => { setWorkspaceInfo(workspaceFolderInfo()); notify('Workspace folder connected', 'success'); };
+    window.addEventListener('slate-folder-connected', onFolder);
+    return () => window.removeEventListener('slate-folder-connected', onFolder);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const resolvedTheme = useMemo(
@@ -284,6 +366,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       db.getAudioNotes(),
       db.getPageOcrAll(),
     ]);
+    const [cList, linkList, sfList, vaultList, recList] = await Promise.all([
+      db.getComments(), db.getDocumentLinks(), db.getSmartFolders(), db.getVaultItems(), db.getRecordings(),
+    ]);
+    setComments(cList.sort((a, b) => b.createdAt - a.createdAt));
+    setDocumentLinks(linkList); setSmartFolders(sfList);
+    setVaultItems(vaultList.sort((a, b) => b.createdAt - a.createdAt));
+    setRecordings(recList.sort((a, b) => b.createdAt - a.createdAt));
+    setWorkspaceInfo(workspaceFolderInfo());
     setFolders(fList);
     setDocuments(dList);
     setTags(tList);
@@ -419,14 +509,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setUnlocked(true);
         return true;
       }
-      const hashed = await sha256Hex(pin);
-      if (hashed === settings.pinHash) {
+      const hashed = settings.pinSalt ? await hashPinSalted(pin, settings.pinSalt) : await sha256Hex(pin);
+      if (hashed === settings.pinHash || (await sha256Hex(pin)) === settings.pinHash) {
         setUnlocked(true);
         return true;
       }
       return false;
     },
-    [settings.appLockEnabled, settings.pinHash],
+    [settings.appLockEnabled, settings.pinHash, settings.pinSalt],
   );
 
   const lockAppNow = useCallback(() => {
@@ -439,14 +529,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setUnlockedFolders((prev) => new Set(prev).add(folderId));
         return true;
       }
-      const hashed = await sha256Hex(pin);
-      if (hashed === settings.pinHash) {
+      const hashed = settings.pinSalt ? await hashPinSalted(pin, settings.pinSalt) : await sha256Hex(pin);
+      if (hashed === settings.pinHash || (await sha256Hex(pin)) === settings.pinHash) {
         setUnlockedFolders((prev) => new Set(prev).add(folderId));
         return true;
       }
       return false;
     },
-    [settings.pinHash],
+    [settings.pinHash, settings.pinSalt],
   );
 
   const openDocumentEditor = useCallback((docId: string, pageIndex = 0) => {
@@ -1147,6 +1237,175 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return all.filter((v) => v.documentId === docId).sort((a, b) => b.createdAt - a.createdAt);
   }, []);
 
+  /* ---- Editor-adjacent implementations ---- */
+  const addComment = useCallback(async (documentId: string, pageIndex: number, body: string, authorName = 'Me') => {
+    const now = Date.now();
+    const mentions = Array.from(body.matchAll(/@([\w\u0980-\u09FF]+)/g)).map((m) => m[1]);
+    const c: NoteCommentEntity = { id: uid('cmt'), documentId, pageIndex, authorName, body: body.trim(), mentions, resolved: false, createdAt: now, updatedAt: now };
+    await db.putComment(c); await refreshLibrary(); return c;
+  }, [refreshLibrary]);
+  const updateComment = useCallback(async (id: string, patch: Partial<NoteCommentEntity>) => {
+    const c = comments.find((x) => x.id === id); if (!c) return;
+    await db.putComment({ ...c, ...patch, updatedAt: Date.now() }); await refreshLibrary();
+  }, [comments, refreshLibrary]);
+  const deleteComment = useCallback(async (id: string) => { await db.deleteComment(id); await refreshLibrary(); }, [refreshLibrary]);
+  const addDocumentLink = useCallback(async (sourceDocumentId: string, targetDocumentId: string, pageIndex = 0, label = '') => {
+    await db.putDocumentLink({ id: uid('lnk'), sourceDocumentId, targetDocumentId, pageIndex, label, createdAt: Date.now() });
+    await refreshLibrary();
+  }, [refreshLibrary]);
+  const deleteDocumentLink = useCallback(async (id: string) => { await db.deleteDocumentLink(id); await refreshLibrary(); }, [refreshLibrary]);
+  const addSmartFolder = useCallback(async (f: Omit<SmartFolderEntity, 'id' | 'createdAt'>) => {
+    await db.putSmartFolder({ ...f, id: uid('smf'), createdAt: Date.now() }); await refreshLibrary();
+  }, [refreshLibrary]);
+  const deleteSmartFolder = useCallback(async (id: string) => { await db.deleteSmartFolder(id); await refreshLibrary(); }, [refreshLibrary]);
+  const toggleBookmark = useCallback(async (documentId: string, pageIndex: number, title?: string) => {
+    const existing = bookmarks.find((b) => b.documentId === documentId && b.pageIndex === pageIndex);
+    if (existing) { await db.deleteBookmark(existing.id); await refreshLibrary(); return false; }
+    await db.putBookmark({ id: uid('bm'), documentId, pageIndex, title: title || `Page ${pageIndex + 1}`, createdAt: Date.now() });
+    await refreshLibrary(); return true;
+  }, [bookmarks, refreshLibrary]);
+  const renameBookmark = useCallback(async (id: string, title: string) => {
+    const b = bookmarks.find((x) => x.id === id); if (!b) return;
+    await db.putBookmark({ ...b, title: title.trim() || b.title }); await refreshLibrary();
+  }, [bookmarks, refreshLibrary]);
+  const deleteBookmarkById = useCallback(async (id: string) => { await db.deleteBookmark(id); await refreshLibrary(); }, [refreshLibrary]);
+  const updatePenPreset = useCallback(async (preset: PenPresetEntity) => { await db.putPenPreset(preset); await refreshLibrary(); }, [refreshLibrary]);
+  const renameSignature = useCallback(async (id: string, name: string) => {
+    const sig = signatures.find((x) => x.id === id); if (!sig) return;
+    await db.putSignature({ ...sig, name: name.trim() || sig.name }); await refreshLibrary();
+  }, [signatures, refreshLibrary]);
+  const deleteVersionSnapshot = useCallback(async (id: string) => { await db.deleteVersion(id); }, []);
+  const restoreVersionSnapshot = useCallback(async (versionId: string) => {
+    const v = (await db.getVersions()).find((x) => x.id === versionId); if (!v) return false;
+    await db.putAnnotations(v.documentId, JSON.parse(v.annotationsJson) as PageAnnotation[]);
+    await db.putPageBackgrounds(v.documentId, JSON.parse(v.pageBackgroundsJson) as Record<number, PageBackgroundSpec>);
+    await refreshLibrary(); return true;
+  }, [refreshLibrary]);
+  const notebookTemplates = useMemo(() => [...BUILTIN_NOTEBOOK_TEMPLATES, ...customTemplates], [customTemplates]);
+  const createFromTemplate = useCallback(async (t: NotebookTemplateDef, title?: string) =>
+    createNotebookOrWhiteboard({ title: title || t.name, pageCount: t.pageCount, pageSize: t.pageSize,
+      orientation: t.orientation, template: t.template, coverStyle: t.coverStyle, pageColorArgb: t.pageColorArgb, openImmediately: true }),
+  [createNotebookOrWhiteboard]);
+  const exportTemplatePack = useCallback(async () => {
+    const pack = { format: 'slate-template-pack-v1' as const, name: 'My Slate Templates', templates: notebookTemplates, exportedAt: Date.now() };
+    downloadBlob(new Blob([JSON.stringify(pack, null, 2)], { type: 'application/json' }), 'slate-templates.json');
+  }, [notebookTemplates]);
+  const importTemplatePackFile = useCallback(async (file: File) => {
+    const { parseTemplatePackJson } = await import('../services/db');
+    const pack = parseTemplatePackJson(await file.text());
+    const merged = [...customTemplates, ...pack.templates.filter((t) => !BUILTIN_NOTEBOOK_TEMPLATES.some((b) => b.id === t.id))];
+    setCustomTemplates(merged);
+    try { localStorage.setItem('slate_custom_templates_v1', JSON.stringify(merged)); } catch { /* quota */ }
+    return pack.templates.length;
+  }, [customTemplates]);
+  const setupVault = useCallback(async (secret: string) => {
+    const salt = generateSaltB64();
+    const verifier = await makeVaultVerifier(secret, salt);
+    updateSettings({ vaultEnabled: true, vaultSalt: salt, vaultVerifier: verifier });
+    setVaultSecret(secret);
+    const { generateRecoveryKey } = await import('../services/db');
+    return generateRecoveryKey();
+  }, [updateSettings]);
+  const unlockVault = useCallback(async (secret: string) => {
+    if (!settings.vaultSalt || !settings.vaultVerifier) return false;
+    const ok = await checkVaultSecret(secret, settings.vaultSalt, settings.vaultVerifier);
+    if (ok) setVaultSecret(secret);
+    return ok;
+  }, [settings.vaultSalt, settings.vaultVerifier]);
+  const lockVault = useCallback(() => setVaultSecret(null), []);
+  const addVaultText = useCallback(async (name: string, text: string) => {
+    if (!vaultSecret || !settings.vaultSalt) return false;
+    const plain = new TextEncoder().encode(text);
+    const { cipherB64, ivB64 } = await vaultEncryptBytes(vaultSecret, settings.vaultSalt, plain);
+    const now = Date.now();
+    await db.putVaultItem({ id: uid('vlt'), name, kind: 'text', mimeType: 'text/plain', cipherB64, ivB64, saltB64: settings.vaultSalt, sizeBytes: plain.byteLength, createdAt: now, updatedAt: now });
+    await refreshLibrary(); return true;
+  }, [vaultSecret, settings.vaultSalt, refreshLibrary]);
+  const addVaultDocument = useCallback(async (docId: string) => {
+    if (!vaultSecret || !settings.vaultSalt) return false;
+    const doc = documents.find((d) => d.id === docId); const bytes = await db.getPdfBytes(docId);
+    if (!doc || !bytes) return false;
+    const { cipherB64, ivB64 } = await vaultEncryptBytes(vaultSecret, settings.vaultSalt, bytes);
+    const now = Date.now();
+    await db.putVaultItem({ id: uid('vlt'), name: doc.name, kind: 'document', documentId: docId, mimeType: 'application/pdf', cipherB64, ivB64, saltB64: settings.vaultSalt, sizeBytes: bytes.byteLength, createdAt: now, updatedAt: now });
+    await refreshLibrary(); return true;
+  }, [vaultSecret, settings.vaultSalt, documents, refreshLibrary]);
+  const readVaultItem = useCallback(async (id: string) => {
+    if (!vaultSecret) return null;
+    const item = vaultItems.find((v) => v.id === id); if (!item) return null;
+    return vaultDecryptBytes(vaultSecret, item.saltB64, item.cipherB64, item.ivB64);
+  }, [vaultSecret, vaultItems]);
+  const deleteVaultItem = useCallback(async (id: string) => { await db.deleteVaultItem(id); await refreshLibrary(); }, [refreshLibrary]);
+  const setAppPin = useCallback(async (pin: string) => {
+    const salt = generateSaltB64();
+    updateSettings({ appLockEnabled: true, appLockType: 'PIN', pinSalt: salt, pinHash: await hashPinSalted(pin, salt) });
+    getSlateNative()?.setBlockScreenshots?.(settings.blockScreenshots);
+  }, [updateSettings, settings.blockScreenshots]);
+  const connectWorkspace = useCallback(async () => {
+    const info = await connectWorkspaceFolder();
+    setWorkspaceInfo(info);
+    if (info.name) updateSettings({ workspaceFolderName: info.name });
+    return info;
+  }, [updateSettings]);
+  const listWorkspace = useCallback(() => listWorkspaceFiles(), []);
+  const syncDocumentToWorkspace = useCallback(async (docId: string) => {
+    const doc = documents.find((d) => d.id === docId); if (!doc) return false;
+    const blob = await exportSlatePackageBlob(doc);
+    const ok = await writeWorkspaceFile(`${doc.name}.slate`, blob);
+    if (ok) notify(`Synced "${doc.name}.slate" to workspace folder`, 'success');
+    else notify('Connect a workspace folder first (Settings)', 'error');
+    return ok;
+  }, [documents, notify]);
+  const toggleOverlay = useCallback(() => toggleNativeOverlay(), []);
+  const stopOverlay = useCallback(() => stopNativeOverlay(), []);
+  const enableNotifications = useCallback(async () => {
+    const perm = await requestNotificationPermission();
+    updateSettings({ notificationsEnabled: perm === 'granted' });
+    if (perm === 'granted') showNotification('Slate', 'Notifications enabled');
+    return perm;
+  }, [updateSettings]);
+  const scheduleDocumentReminder = useCallback((docId: string, atMs: number) => {
+    const doc = documents.find((d) => d.id === docId);
+    scheduleReminder({ id: `doc-${docId}`, title: 'Slate reminder', body: doc?.name ?? 'Document', atMs, documentId: docId });
+    void updateDocumentMeta(docId, { reminderAt: atMs });
+  }, [documents, updateDocumentMeta]);
+  const cancelDocumentReminder = useCallback((docId: string) => {
+    cancelReminder(`doc-${docId}`); void updateDocumentMeta(docId, { reminderAt: null });
+  }, [updateDocumentMeta]);
+  const addDocumentToCalendar = useCallback((docId: string, atMs: number) => {
+    const doc = documents.find((d) => d.id === docId);
+    return addToCalendar(`Slate: ${doc?.name ?? 'Document'}`, atMs);
+  }, [documents]);
+  void loadReminders;
+  const startRecording = useCallback(async (canvas: HTMLCanvasElement, _documentId?: string | null) =>
+    startCanvasRecording(canvas, { withMic: settings.recordingMicEnabled !== false,
+      videoBitsPerSecond: settings.recordingQuality === 'FHD_1080' ? 8_000_000 : settings.recordingQuality === 'SD_480' ? 1_500_000 : 4_000_000 }),
+  [settings.recordingMicEnabled, settings.recordingQuality]);
+  const finishRecording = useCallback(async (handle: CanvasRecorderHandle, title: string, documentId?: string | null) => {
+    const { blob, durationMs, chapters } = await handle.stop();
+    const rec: RecordingEntity = { id: uid('rec'), documentId: documentId ?? null, title: title || 'Class recording',
+      kind: 'canvas-video', mimeType: blob.type, dataUrl: await blobToDataUrlLocal(blob), durationMs, chapters, createdAt: Date.now() };
+    await db.putRecording(rec); await refreshLibrary(); return rec;
+  }, [refreshLibrary]);
+  const recordVoiceNote = useCallback(async (documentId: string, pageIndex: number) => {
+    const handle = await startAudioRecording();
+    return { stop: async () => {
+      const { blob, durationMs } = await handle.stop();
+      await db.putAudioNote({ id: uid('aud'), documentId, pageIndex, audioDataUrl: await blobToDataUrlLocal(blob),
+        title: `Voice note ${new Date().toLocaleTimeString()}`, durationMs, createdAt: Date.now() });
+      await refreshLibrary();
+    } };
+  }, [refreshLibrary]);
+  const deleteRecording = useCallback(async (id: string) => { await db.deleteRecording(id); await refreshLibrary(); }, [refreshLibrary]);
+  const exportBackupV2 = useCallback(async () => {
+    downloadBlob(new Blob([await exportBackupV2Json()], { type: 'application/json' }),
+      `slate_backup_v2_${todayDateKey()}.json`);
+  }, []);
+  const importBackupV2File = useCallback(async (file: File) => {
+    const n = await importBackupV2Json(await file.text()); await refreshLibrary(); return n;
+  }, [refreshLibrary]);
+
+
   const value: AppContextValue = {
     appReady,
     settings,
@@ -1232,6 +1491,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     recordStudySession,
     saveVersionSnapshot,
     getVersionsForDoc,
+    comments, addComment, updateComment, deleteComment,
+    documentLinks, addDocumentLink, deleteDocumentLink,
+    smartFolders, addSmartFolder, deleteSmartFolder,
+    toggleBookmark, renameBookmark, deleteBookmarkById,
+    updatePenPreset, renameSignature, deleteVersionSnapshot, restoreVersionSnapshot,
+    notebookTemplates, createFromTemplate, exportTemplatePack, importTemplatePackFile,
+    vaultItems, vaultUnlocked: !!vaultSecret, setupVault, unlockVault, lockVault,
+    addVaultText, addVaultDocument, readVaultItem, deleteVaultItem, setAppPin,
+    workspaceInfo, connectWorkspace, listWorkspace, syncDocumentToWorkspace,
+    toggleOverlay, stopOverlay, enableNotifications,
+    scheduleDocumentReminder, cancelDocumentReminder, addDocumentToCalendar,
+    recordings, startRecording, finishRecording, recordVoiceNote, deleteRecording,
+    exportBackupV2, importBackupV2File,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

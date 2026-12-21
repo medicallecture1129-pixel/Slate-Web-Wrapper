@@ -15,11 +15,21 @@ import {
   StudySessionEntity,
   TagEntity,
   VersionSnapshotEntity,
+  NoteCommentEntity,
+  DocumentLinkEntity,
+  SmartFolderEntity,
+  VaultItemEntity,
+  RecordingEntity,
+  NotebookTemplateDef,
+  TemplatePack,
+  ScanFilterKind,
+  ScheduledReminder,
+  WorkspaceFolderInfo,
 } from '../types/models';
 import { PresetInkPalette, PresetHighlighterPalette, migrateThemeId } from '../theme/themes';
 
 const DB_NAME = 'SlateNotePdfDB';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const SETTINGS_KEY = 'slate_app_settings_v1';
 
 export const DefaultAppSettings: AppSettings = {
@@ -111,6 +121,16 @@ export const DefaultAppSettings: AppSettings = {
   highlighterPalette: [...PresetHighlighterPalette],
   laserPalette: [0xffef4444 | 0, 0xff22c55e | 0, 0xff3b82f6 | 0, 0xfff59e0b | 0],
   pageColorPalette: [0xffffffff | 0, 0xfffaf8f5 | 0, 0xfffef3c7 | 0, 0xffdbeafe | 0, 0xff1b4332 | 0, 0xff0f172a | 0],
+  appLockType: 'PIN', pinSalt: '', biometricEnabled: false,
+  vaultEnabled: false, vaultSalt: '', vaultVerifier: '', secureLockTimeoutSec: 60,
+  autoBackupEnabled: false, wifiOnlyCloudSync: true,
+  workspaceFolderName: '', workspacePromptDismissed: false, onboardingCompleted: false,
+  overlayEnabled: false, overlayPenColorArgb: 0xff2563eb | 0, overlayPenWidth: 5,
+  notificationsEnabled: false, calendarRemindersEnabled: false,
+  recordingQuality: 'HD_720', recordingMicEnabled: true,
+  scannerDefaultFilter: 'ENHANCE', scannerQuality: 'FULL_HD', scannerAspectGuide: 'AUTO',
+  defaultCoverStyle: 'CLASSIC_BLUE', incrementalAutoSaveEnabled: true,
+  touchDebugOverlay: false, lastToolName: 'PEN',
 };
 
 export function loadSettings(): AppSettings {
@@ -208,6 +228,11 @@ const STORES = [
   'studySessions',
   'pageOcr',
   'drafts',
+  'comments',
+  'documentLinks',
+  'smartFolders',
+  'vaultItems',
+  'recordings',
 ] as const;
 
 export type StoreName = (typeof STORES)[number];
@@ -434,9 +459,327 @@ export const db = {
   putDraft: (d: DraftRecord) => putOne('drafts', d),
   deleteDraft: (documentId: string) => deleteOne('drafts', documentId),
 
+  // Comments (Kotlin note_comments)
+  getComments: () => getAll<NoteCommentEntity>('comments'),
+  putComment: (c: NoteCommentEntity) => putOne('comments', c),
+  deleteComment: (id: string) => deleteOne('comments', id),
+  // Document links / smart folders
+  getDocumentLinks: () => getAll<DocumentLinkEntity>('documentLinks'),
+  putDocumentLink: (l: DocumentLinkEntity) => putOne('documentLinks', l),
+  deleteDocumentLink: (id: string) => deleteOne('documentLinks', id),
+  getSmartFolders: () => getAll<SmartFolderEntity>('smartFolders'),
+  putSmartFolder: (f: SmartFolderEntity) => putOne('smartFolders', f),
+  deleteSmartFolder: (id: string) => deleteOne('smartFolders', id),
+  // Vault (ciphertext only) / recordings
+  getVaultItems: () => getAll<VaultItemEntity>('vaultItems'),
+  putVaultItem: (v: VaultItemEntity) => putOne('vaultItems', v),
+  deleteVaultItem: (id: string) => deleteOne('vaultItems', id),
+  getRecordings: () => getAll<RecordingEntity>('recordings'),
+  putRecording: (r: RecordingEntity) => putOne('recordings', r),
+  deleteRecording: (id: string) => deleteOne('recordings', id),
+  // Generic raw access for backup v2 (owned stores only)
+  getAllRaw: (store: StoreName) => getAll<Record<string, unknown>>(store),
+
   async clearAllData(): Promise<void> {
     for (const s of STORES) {
       await clearStore(s);
     }
   },
 };
+
+/* ================= Vault / app-lock crypto (WebCrypto, Kotlin VaultCryptoManager parity) =================
+   PBKDF2-SHA256 (210k) -> AES-GCM-256. Password/PIN never stored; verifier = GCM("SLATE_VAULT_OK"). */
+const b64 = (buf: ArrayBuffer | Uint8Array) => {
+  const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  let bin = ''; bytes.forEach((x) => { bin += String.fromCharCode(x); }); return btoa(bin);
+};
+const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+export const generateSaltB64 = () => b64(crypto.getRandomValues(new Uint8Array(16)));
+export function generateRecoveryKey(): string {
+  const a = crypto.getRandomValues(new Uint8Array(12));
+  return Array.from(a, (x) => x.toString(16).padStart(2, '0')).join('').toUpperCase().replace(/(.{4})/g, '$1-').replace(/-$/, '');
+}
+async function deriveAesKey(secret: string, saltB64: string): Promise<CryptoKey> {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt: unb64(saltB64) as BufferSource, iterations: 210_000, hash: 'SHA-256' },
+    base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+export async function vaultEncryptBytes(secret: string, saltB64: string, plain: Uint8Array)
+  : Promise<{ cipherB64: string; ivB64: string }> {
+  const key = await deriveAesKey(secret, saltB64);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv as BufferSource }, key, plain as BufferSource);
+  return { cipherB64: b64(cipher), ivB64: b64(iv) };
+}
+export async function vaultDecryptBytes(secret: string, saltB64: string, cipherB64: string, ivB64: string)
+  : Promise<Uint8Array | null> {
+  try {
+    const key = await deriveAesKey(secret, saltB64);
+    const plain = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: unb64(ivB64) as BufferSource }, key, unb64(cipherB64) as BufferSource);
+    return new Uint8Array(plain);
+  } catch { return null; }
+}
+export async function makeVaultVerifier(secret: string, saltB64: string): Promise<string> {
+  const { cipherB64, ivB64 } = await vaultEncryptBytes(secret, saltB64, new TextEncoder().encode('SLATE_VAULT_OK'));
+  return `${ivB64}.${cipherB64}`;
+}
+export async function checkVaultSecret(secret: string, saltB64: string, verifier: string): Promise<boolean> {
+  const [ivB64, cipherB64] = verifier.split('.');
+  if (!ivB64 || !cipherB64) return false;
+  const plain = await vaultDecryptBytes(secret, saltB64, cipherB64, ivB64);
+  return !!plain && new TextDecoder().decode(plain) === 'SLATE_VAULT_OK';
+}
+/** Salted PIN hash (replaces bare sha256 for new PINs; unlock accepts both). */
+export async function hashPinSalted(pin: string, saltB64: string): Promise<string> {
+  return sha256Hex(`${saltB64}:${pin}`);
+}
+
+/* ================= Native wrapper bridge (SlateNative) + web fallbacks ================= */
+export interface SlateNativeBridge {
+  connectFolder?: () => void; folderName?: () => string; listFiles?: () => string;
+  saveText?: (name: string, text: string) => void; readText?: (name: string) => string;
+  writeBase64?: (name: string, b64data: string) => boolean; readBase64?: (name: string) => string;
+  deleteFile?: (name: string) => boolean; toggleOverlay?: () => void; stopOverlay?: () => void;
+  overlayState?: () => string; notify?: (title: string, body: string) => void;
+  scheduleReminder?: (title: string, body: string, atMs: number) => void;
+  addCalendarEvent?: (title: string, atMs: number) => void;
+  setBlockScreenshots?: (block: boolean) => void; keepScreenOn?: (on: boolean) => void;
+  vibrate?: (ms: number) => void; shareText?: (text: string) => void; appVersion?: () => string;
+}
+export const getSlateNative = (): SlateNativeBridge | null =>
+  (typeof window !== 'undefined' && (window as unknown as { SlateNative?: SlateNativeBridge }).SlateNative) || null;
+export const isNativeWrapper = () => !!getSlateNative();
+
+// File System Access handle kept in-memory for the browser folder-connect path.
+let webDirHandle: FileSystemDirectoryHandle | null = null;
+export async function connectWorkspaceFolder(): Promise<WorkspaceFolderInfo> {
+  const native = getSlateNative();
+  if (native?.connectFolder) { native.connectFolder(); return { name: native.folderName?.() ?? '', connected: true, via: 'native' }; }
+  const picker = (window as unknown as { showDirectoryPicker?: () => Promise<FileSystemDirectoryHandle> }).showDirectoryPicker;
+  if (picker) { webDirHandle = await picker(); return { name: webDirHandle.name, connected: true, via: 'file-system-access' }; }
+  return { name: '', connected: false, via: 'none' };
+}
+export function workspaceFolderInfo(): WorkspaceFolderInfo {
+  const native = getSlateNative();
+  if (native?.folderName) { const name = native.folderName(); return { name, connected: !!name, via: 'native' }; }
+  if (webDirHandle) return { name: webDirHandle.name, connected: true, via: 'file-system-access' };
+  return { name: '', connected: false, via: 'none' };
+}
+export async function listWorkspaceFiles(): Promise<string[]> {
+  const native = getSlateNative();
+  if (native?.listFiles) { try { return JSON.parse(native.listFiles()) as string[]; } catch { return []; } }
+  if (webDirHandle) {
+    const names: string[] = [];
+    for await (const entry of (webDirHandle as unknown as { values(): AsyncIterable<{ name: string }> }).values()) names.push(entry.name);
+    return names.sort();
+  }
+  return [];
+}
+export async function writeWorkspaceFile(name: string, data: Blob | string): Promise<boolean> {
+  const native = getSlateNative();
+  if (native?.writeBase64 && typeof data !== 'string') {
+    return native.writeBase64(name, b64(new Uint8Array(await data.arrayBuffer())));
+  }
+  if (native?.saveText && typeof data === 'string') { native.saveText(name, data); return true; }
+  if (webDirHandle) {
+    const fh = await webDirHandle.getFileHandle(name, { create: true });
+    const w = await fh.createWritable(); await w.write(data); await w.close(); return true;
+  }
+  return false;
+}
+export async function readWorkspaceText(name: string): Promise<string | null> {
+  const native = getSlateNative();
+  if (native?.readText) return native.readText(name) || null;
+  if (webDirHandle) {
+    try { return await (await (await webDirHandle.getFileHandle(name)).getFile()).text(); } catch { return null; }
+  }
+  return null;
+}
+export function toggleNativeOverlay(): 'native' | 'unavailable' {
+  const native = getSlateNative();
+  if (native?.toggleOverlay) { native.toggleOverlay(); return 'native'; }
+  return 'unavailable';
+}
+export const stopNativeOverlay = () => getSlateNative()?.stopOverlay?.();
+export const nativeOverlayState = () => getSlateNative()?.overlayState?.() ?? 'unavailable';
+
+/* ================= Notifications + calendar (web APIs, native when present) ================= */
+const REMINDERS_KEY = 'slate_reminders_v1';
+const reminderTimers = new Map<string, number>();
+export function loadReminders(): ScheduledReminder[] {
+  try { return JSON.parse(localStorage.getItem(REMINDERS_KEY) ?? '[]') as ScheduledReminder[]; } catch { return []; }
+}
+function persistReminders(list: ScheduledReminder[]) {
+  try { localStorage.setItem(REMINDERS_KEY, JSON.stringify(list)); } catch { /* quota */ }
+}
+export async function requestNotificationPermission(): Promise<NotificationPermission | 'unsupported'> {
+  if (getSlateNative()?.notify) return 'granted';
+  if (typeof Notification === 'undefined') return 'unsupported';
+  return Notification.requestPermission();
+}
+export function showNotification(title: string, body: string): boolean {
+  const native = getSlateNative();
+  if (native?.notify) { native.notify(title, body); return true; }
+  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    new Notification(title, { body }); return true;
+  }
+  return false;
+}
+export function scheduleReminder(reminder: ScheduledReminder): void {
+  const list = [...loadReminders().filter((r) => r.id !== reminder.id), reminder];
+  persistReminders(list);
+  const native = getSlateNative();
+  if (native?.scheduleReminder) { native.scheduleReminder(reminder.title, reminder.body, reminder.atMs); return; }
+  const delay = reminder.atMs - Date.now();
+  if (delay > 0 && delay < 2_147_483_647) {
+    reminderTimers.set(reminder.id, window.setTimeout(() => {
+      showNotification(reminder.title, reminder.body);
+      persistReminders(loadReminders().filter((r) => r.id !== reminder.id));
+    }, delay));
+  }
+}
+export function cancelReminder(id: string): void {
+  persistReminders(loadReminders().filter((r) => r.id !== id));
+  const t = reminderTimers.get(id); if (t) window.clearTimeout(t);
+}
+/** Re-arm persisted reminders on app start (web timers don't survive reload). */
+export function rearmReminders(): void { loadReminders().forEach(scheduleReminder); }
+export function buildIcsEvent(title: string, atMs: number, durationMin = 30): string {
+  const fmt = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Slate//EN', 'BEGIN:VEVENT',
+    `UID:${uid('evt')}@slate`, `DTSTAMP:${fmt(Date.now())}`, `DTSTART:${fmt(atMs)}`,
+    `DTEND:${fmt(atMs + durationMin * 60000)}`, `SUMMARY:${title.replace(/\n/g, ' ')}`,
+    'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+}
+export function addToCalendar(title: string, atMs: number): 'native' | 'ics' {
+  const native = getSlateNative();
+  if (native?.addCalendarEvent) { native.addCalendarEvent(title, atMs); return 'native'; }
+  const url = URL.createObjectURL(new Blob([buildIcsEvent(title, atMs)], { type: 'text/calendar' }));
+  const a = document.createElement('a'); a.href = url; a.download = `${title.replace(/\W+/g, '_')}.ics`; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  return 'ics';
+}
+
+/* ================= Recording (MediaRecorder: canvas capture + mic, Kotlin CanvasClassRecorder parity) ================= */
+export interface CanvasRecorderHandle {
+  stop: () => Promise<{ blob: Blob; durationMs: number; chapters: Array<{ label: string; atMs: number }> }>;
+  pause: () => void; resume: () => void; addChapter: (label: string) => void;
+  setMicMuted: (muted: boolean) => void; startedAt: number;
+}
+export async function startCanvasRecording(
+  canvas: HTMLCanvasElement,
+  opts: { withMic?: boolean; fps?: number; videoBitsPerSecond?: number } = {},
+): Promise<CanvasRecorderHandle> {
+  if (typeof MediaRecorder === 'undefined' || !canvas.captureStream) {
+    throw new Error('MediaRecorder/canvas capture not supported in this browser');
+  }
+  const stream = canvas.captureStream(opts.fps ?? 30);
+  let micStream: MediaStream | null = null;
+  if (opts.withMic) {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    micStream.getAudioTracks().forEach((t) => stream.addTrack(t));
+  }
+  const mime = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
+    .find((m) => MediaRecorder.isTypeSupported(m)) ?? '';
+  const recorder = new MediaRecorder(stream, { mimeType: mime || undefined, videoBitsPerSecond: opts.videoBitsPerSecond ?? 4_000_000 });
+  const chunks: Blob[] = []; const chapters: Array<{ label: string; atMs: number }> = [];
+  const startedAt = Date.now(); let pausedTotal = 0; let pauseStart = 0;
+  recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+  recorder.start(1000);
+  return {
+    startedAt,
+    pause: () => { if (recorder.state === 'recording') { recorder.pause(); pauseStart = Date.now(); } },
+    resume: () => { if (recorder.state === 'paused') { recorder.resume(); pausedTotal += Date.now() - pauseStart; } },
+    addChapter: (label) => chapters.push({ label, atMs: Date.now() - startedAt - pausedTotal }),
+    setMicMuted: (muted) => micStream?.getAudioTracks().forEach((t) => { t.enabled = !muted; }),
+    stop: () => new Promise((resolve) => {
+      recorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        resolve({ blob: new Blob(chunks, { type: recorder.mimeType || 'video/webm' }),
+          durationMs: Date.now() - startedAt - pausedTotal, chapters });
+      };
+      recorder.stop();
+    }),
+  };
+}
+/** Audio recording audio API: returns handle whose stop() resolves the finished blob. */
+export async function startAudioRecording(): Promise<{ stop: () => Promise<{ blob: Blob; durationMs: number }>; pause: () => void; resume: () => void }> {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  const recorder = new MediaRecorder(stream);
+  const chunks: Blob[] = []; const startedAt = Date.now();
+  recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+  recorder.start(500);
+  return {
+    pause: () => recorder.state === 'recording' && recorder.pause(),
+    resume: () => recorder.state === 'paused' && recorder.resume(),
+    stop: () => new Promise((resolve) => {
+      recorder.onstop = () => { stream.getTracks().forEach((t) => t.stop());
+        resolve({ blob: new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }), durationMs: Date.now() - startedAt }); };
+      recorder.stop();
+    }),
+  };
+}
+export const blobToDataUrlLocal = (blob: Blob): Promise<string> => new Promise((resolve, reject) => {
+  const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(r.error); r.readAsDataURL(blob);
+});
+
+/* ================= Scanner filter baking + template packs + backup v2 ================= */
+export async function bakeScanFilter(dataUrl: string, filter: ScanFilterKind,
+  opts: { brightness?: number; contrast?: number; cropInsetPct?: number; maxDim?: number } = {}): Promise<string> {
+  const { SCAN_FILTERS } = await import('../types/models');
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = dataUrl;
+  });
+  const inset = Math.min(0.3, Math.max(0, (opts.cropInsetPct ?? 0) / 100));
+  const sx = img.naturalWidth * inset, sy = img.naturalHeight * inset;
+  const sw = img.naturalWidth - sx * 2, sh = img.naturalHeight - sy * 2;
+  const scale = Math.min(1, (opts.maxDim ?? 2400) / Math.max(sw, sh));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(sw * scale)); c.height = Math.max(1, Math.round(sh * scale));
+  const ctx = c.getContext('2d')!;
+  const css = SCAN_FILTERS.find((f) => f.id === filter)?.css ?? 'none';
+  const extra = `brightness(${100 + (opts.brightness ?? 0)}%) contrast(${100 + (opts.contrast ?? 0)}%)`;
+  ctx.filter = css === 'none' ? extra : `${css} ${extra}`;
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  if (filter === 'BW') { // true threshold, not just CSS grayscale
+    const data = ctx.getImageData(0, 0, c.width, c.height);
+    for (let i = 0; i < data.data.length; i += 4) {
+      const v = 0.299 * data.data[i] + 0.587 * data.data[i + 1] + 0.114 * data.data[i + 2] > 165 ? 255 : 0;
+      data.data[i] = data.data[i + 1] = data.data[i + 2] = v;
+    }
+    ctx.putImageData(data, 0, 0);
+  }
+  return c.toDataURL('image/jpeg', 0.92);
+}
+export function templatePackToJson(pack: TemplatePack): string { return JSON.stringify(pack, null, 2); }
+export function parseTemplatePackJson(text: string): TemplatePack {
+  const parsed = JSON.parse(text) as TemplatePack;
+  if (parsed.format !== 'slate-template-pack-v1' || !Array.isArray(parsed.templates)) {
+    throw new Error('Not a Slate template pack');
+  }
+  return parsed;
+}
+export type { NotebookTemplateDef };
+/** Full backup v2: everything v1 had (via caller zip) plus comments/links/smart folders/vault ciphertext/recordings/settings. */
+export async function exportBackupV2Json(): Promise<string> {
+  const [comments, documentLinks, smartFolders, vaultItems, recordings, penPresets, versions] = await Promise.all([
+    db.getComments(), db.getDocumentLinks(), db.getSmartFolders(), db.getVaultItems(),
+    db.getRecordings(), db.getPenPresets(), db.getVersions(),
+  ]);
+  return JSON.stringify({ format: 'slate-backup-v2-extras', exportedAt: Date.now(),
+    settings: loadSettings(), comments, documentLinks, smartFolders, vaultItems, recordings, penPresets, versions }, null, 2);
+}
+export async function importBackupV2Json(text: string): Promise<number> {
+  const data = JSON.parse(text) as Record<string, unknown[]>;
+  let count = 0;
+  for (const c of (data.comments ?? []) as NoteCommentEntity[]) { await db.putComment(c); count++; }
+  for (const l of (data.documentLinks ?? []) as DocumentLinkEntity[]) { await db.putDocumentLink(l); count++; }
+  for (const f of (data.smartFolders ?? []) as SmartFolderEntity[]) { await db.putSmartFolder(f); count++; }
+  for (const v of (data.vaultItems ?? []) as VaultItemEntity[]) { await db.putVaultItem(v); count++; }
+  for (const r of (data.recordings ?? []) as RecordingEntity[]) { await db.putRecording(r); count++; }
+  for (const p of (data.penPresets ?? []) as PenPresetEntity[]) { await db.putPenPreset(p); count++; }
+  for (const v of (data.versions ?? []) as VersionSnapshotEntity[]) { await db.putVersion(v); count++; }
+  return count;
+}

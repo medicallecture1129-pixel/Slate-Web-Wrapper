@@ -591,3 +591,179 @@ export const ShapeGeometryRules = {
     ].includes(kind);
   },
 };
+
+/* ==== Editor-adjacent port (Kotlin snapshot parity, additive) ==== */
+
+/** Kotlin NoteCommentEntity (note_comments). pageIndex -1 = whole document. */
+export interface NoteCommentEntity {
+  id: string;
+  documentId: string;
+  pageIndex: number;
+  authorName: string;
+  body: string;
+  mentions: string[];
+  resolved?: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Kotlin DocumentLinkEntity. */
+export interface DocumentLinkEntity {
+  id: string;
+  sourceDocumentId: string;
+  targetDocumentId: string;
+  pageIndex: number;
+  label: string;
+  createdAt: number;
+}
+
+/** Kotlin SmartFolderEntity. */
+export interface SmartFolderEntity {
+  id: string;
+  name: string;
+  tagId?: string | null;
+  nameContains: string;
+  favoritesOnly: boolean;
+  sourceFormat?: string | null;
+  createdAfter: number;
+  createdAt: number;
+}
+
+export interface PenPresetEntity { penStyle?: PenStyle; }
+export interface BookmarkEntity { colorHex?: string; note?: string; }
+export interface SavedSignatureEntity { strokesJson?: string; }
+export interface VersionSnapshotEntity { thumbnailDataUrl?: string | null; }
+
+/** Kotlin TemplatePackManager.TemplateDefinition / TemplatePack. */
+export interface NotebookTemplateDef {
+  id: string;
+  name: string;
+  pageSize: PageSizeOption;
+  orientation: PageOrientation;
+  template: PageTemplate;
+  coverStyle: NotebookCoverStyle;
+  pageColorArgb: number;
+  pageCount: number;
+}
+export interface TemplatePack {
+  format: 'slate-template-pack-v1';
+  name: string;
+  templates: NotebookTemplateDef[];
+  exportedAt: number;
+}
+
+export const PAGE_SIZE_CATALOG: Array<{ id: PageSizeOption; label: string; mm: [number, number] }> = [
+  { id: 'A2', label: 'A2', mm: [420, 594] }, { id: 'A3', label: 'A3', mm: [297, 420] },
+  { id: 'A4', label: 'A4', mm: [210, 297] }, { id: 'A5', label: 'A5', mm: [148, 210] },
+  { id: 'B5', label: 'B5', mm: [176, 250] }, { id: 'LETTER', label: 'Letter', mm: [216, 279] },
+  { id: 'LEGAL', label: 'Legal', mm: [216, 356] }, { id: 'TABLOID', label: 'Tabloid', mm: [279, 432] },
+  { id: 'EXECUTIVE', label: 'Executive', mm: [184, 267] },
+  { id: 'WIDESCREEN_16_9', label: 'Widescreen 16:9', mm: [190, 338] },
+  { id: 'STANDARD_4_3', label: 'Standard 4:3', mm: [254, 338] },
+];
+export const COVER_CATALOG: Array<{ id: NotebookCoverStyle; label: string; hex: string }> = [
+  { id: 'NONE', label: 'No cover', hex: '#ffffff' },
+  { id: 'CLASSIC_BLUE', label: 'Classic Blue', hex: '#1c3d8f' },
+  { id: 'EMERALD_GRID', label: 'Emerald Grid', hex: '#0d5947' },
+  { id: 'AMBER_KRAFT', label: 'Amber Kraft', hex: '#ad7038' },
+  { id: 'MIDNIGHT_GOLD', label: 'Midnight Gold', hex: '#141a2e' },
+  { id: 'MINIMAL_IVORY', label: 'Minimal Ivory', hex: '#f7f2e6' },
+];
+export const PAGE_TEMPLATE_CATALOG: Array<{ id: PageTemplate; label: string }> = [
+  'BLANK', 'RULED', 'FOUR_LINE', 'GRID', 'GRAPH_FINE', 'DOTTED',
+  'ISOMETRIC', 'CORNELL', 'MUSIC_STAFF', 'PLANNER_WEEKLY',
+].map((id) => ({ id: id as PageTemplate, label: id.replace(/_/g, ' ') }));
+
+const argb = (hex: number) => (0xff000000 | hex) | 0;
+export const BUILTIN_NOTEBOOK_TEMPLATES: NotebookTemplateDef[] = [
+  { id: 'class-notes', name: 'Class Notes (Ruled A4)', pageSize: 'A4', orientation: 'PORTRAIT', template: 'RULED', coverStyle: 'CLASSIC_BLUE', pageColorArgb: argb(0xffffff), pageCount: 20 },
+  { id: 'math-grid', name: 'Math Grid', pageSize: 'A4', orientation: 'PORTRAIT', template: 'GRAPH_FINE', coverStyle: 'EMERALD_GRID', pageColorArgb: argb(0xffffff), pageCount: 20 },
+  { id: 'cornell-study', name: 'Cornell Study', pageSize: 'A4', orientation: 'PORTRAIT', template: 'CORNELL', coverStyle: 'MINIMAL_IVORY', pageColorArgb: argb(0xfaf8f5), pageCount: 20 },
+  { id: 'bangla-four-line', name: 'Bangla / English Four Line', pageSize: 'A4', orientation: 'PORTRAIT', template: 'FOUR_LINE', coverStyle: 'AMBER_KRAFT', pageColorArgb: argb(0xffffff), pageCount: 20 },
+  { id: 'weekly-planner', name: 'Weekly Planner', pageSize: 'A4', orientation: 'LANDSCAPE', template: 'PLANNER_WEEKLY', coverStyle: 'MIDNIGHT_GOLD', pageColorArgb: argb(0xffffff), pageCount: 12 },
+  { id: 'music-staff', name: 'Music Staff', pageSize: 'A4', orientation: 'PORTRAIT', template: 'MUSIC_STAFF', coverStyle: 'NONE', pageColorArgb: argb(0xffffff), pageCount: 12 },
+  { id: 'dot-journal', name: 'Dot Journal (B5)', pageSize: 'B5', orientation: 'PORTRAIT', template: 'DOTTED', coverStyle: 'EMERALD_GRID', pageColorArgb: argb(0xfef3c7), pageCount: 30 },
+  { id: 'whiteboard-169', name: 'Whiteboard 16:9', pageSize: 'WIDESCREEN_16_9', orientation: 'LANDSCAPE', template: 'BLANK', coverStyle: 'NONE', pageColorArgb: argb(0xffffff), pageCount: 10 },
+  { id: 'chem-hex', name: 'Chemistry Hex / Isometric', pageSize: 'A4', orientation: 'PORTRAIT', template: 'ISOMETRIC', coverStyle: 'CLASSIC_BLUE', pageColorArgb: argb(0xffffff), pageCount: 20 },
+  { id: 'pocket-a5', name: 'Pocket Notebook (A5)', pageSize: 'A5', orientation: 'PORTRAIT', template: 'RULED', coverStyle: 'AMBER_KRAFT', pageColorArgb: argb(0xfaf8f5), pageCount: 40 },
+];
+
+/** Kotlin CamScannerFilter + ScanFilter merged. */
+export type ScanFilterKind =
+  | 'ORIGINAL' | 'MAGIC_PRO' | 'ENHANCE' | 'LIGHTEN' | 'NO_SHADOW'
+  | 'BW' | 'ECO' | 'GRAYSCALE' | 'CONTRAST' | 'SHARPEN';
+export const SCAN_FILTERS: Array<{ id: ScanFilterKind; label: string; css: string }> = [
+  { id: 'ORIGINAL', label: 'Original', css: 'none' },
+  { id: 'MAGIC_PRO', label: 'Magic Pro', css: 'contrast(135%) saturate(130%) brightness(106%)' },
+  { id: 'ENHANCE', label: 'Enhance', css: 'contrast(120%) brightness(104%)' },
+  { id: 'LIGHTEN', label: 'Lighten', css: 'brightness(118%) contrast(102%)' },
+  { id: 'NO_SHADOW', label: 'No Shadow', css: 'brightness(112%) contrast(128%) saturate(70%)' },
+  { id: 'BW', label: 'B&W', css: 'grayscale(100%) contrast(170%) brightness(108%)' },
+  { id: 'ECO', label: 'Eco', css: 'grayscale(60%) contrast(125%) brightness(110%)' },
+  { id: 'GRAYSCALE', label: 'Grayscale', css: 'grayscale(100%)' },
+  { id: 'CONTRAST', label: 'Contrast', css: 'contrast(145%)' },
+  { id: 'SHARPEN', label: 'Sharpen', css: 'contrast(118%) saturate(112%)' },
+];
+export type ScanAspectGuide = 'AUTO' | 'A4' | 'RATIO_4_3' | 'RATIO_16_9' | 'SQUARE';
+export type ScanQualityPreset = 'HD' | 'FULL_HD' | 'MAX';
+export const SCAN_QUALITY_MAX_DIM: Record<ScanQualityPreset, number> = { HD: 1440, FULL_HD: 2000, MAX: 2400 };
+
+/** Kotlin VaultCryptoManager — web equivalent stores AES-GCM ciphertext only. */
+export interface VaultItemEntity {
+  id: string;
+  name: string;
+  kind: 'document' | 'text' | 'file';
+  documentId?: string | null;
+  mimeType: string;
+  /** base64 AES-GCM ciphertext (iv prepended in cipherBlobB64 via vault helpers) */
+  cipherB64: string;
+  ivB64: string;
+  saltB64: string;
+  sizeBytes: number;
+  createdAt: number;
+  updatedAt: number;
+}
+export interface RecordingEntity {
+  id: string;
+  documentId?: string | null;
+  title: string;
+  kind: 'canvas-video' | 'audio';
+  mimeType: string;
+  dataUrl: string;
+  durationMs: number;
+  chapters: Array<{ label: string; atMs: number }>;
+  createdAt: number;
+}
+export type RecordingQualityPreset = 'SD_480' | 'HD_720' | 'FHD_1080';
+export interface WorkspaceFolderInfo { name: string; connected: boolean; via: 'native' | 'file-system-access' | 'none'; }
+export interface ScheduledReminder { id: string; title: string; body: string; atMs: number; documentId?: string | null; }
+
+/** Additive settings (Kotlin SettingsRepository fields not yet in web). All optional for back-compat. */
+export interface AppSettings {
+  appLockType?: AppLockType;
+  pinSalt?: string;
+  biometricEnabled?: boolean;
+  vaultEnabled?: boolean;
+  vaultSalt?: string;
+  vaultVerifier?: string; // AES-GCM of known plaintext, proves password without storing it
+  secureLockTimeoutSec?: number;
+  autoBackupEnabled?: boolean;
+  wifiOnlyCloudSync?: boolean;
+  workspaceFolderName?: string;
+  workspacePromptDismissed?: boolean;
+  onboardingCompleted?: boolean;
+  overlayEnabled?: boolean;
+  overlayPenColorArgb?: number;
+  overlayPenWidth?: number;
+  notificationsEnabled?: boolean;
+  calendarRemindersEnabled?: boolean;
+  recordingQuality?: RecordingQualityPreset;
+  recordingMicEnabled?: boolean;
+  scannerDefaultFilter?: ScanFilterKind;
+  scannerQuality?: ScanQualityPreset;
+  scannerAspectGuide?: ScanAspectGuide;
+  defaultCoverStyle?: NotebookCoverStyle;
+  incrementalAutoSaveEnabled?: boolean;
+  touchDebugOverlay?: boolean;
+  lastToolName?: string;
+}
