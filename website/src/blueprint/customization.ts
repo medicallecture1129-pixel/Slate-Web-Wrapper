@@ -84,10 +84,10 @@ export interface CustomizationState {
 /* --------------------------------------------------------------- catalogs */
 
 export const THEME_STORE_TABS: Array<CatalogOption<ThemeStoreTab>> = [
-  { id: 'THEMES', label: 'THEMES', description: 'Palettes, font, surfaces' },
-  { id: 'ANIMATIONS', label: 'ANIMATIONS', description: 'Background motion & blur' },
-  { id: 'ICONS', label: 'ICONS', description: 'Packs, frames, slots' },
-  { id: 'BUTTONS', label: 'BUTTONS', description: 'Buttons, dock, sliders' },
+  { id: 'THEMES', label: 'Themes & Font', description: 'Palettes, font, surfaces' },
+  { id: 'ANIMATIONS', label: 'Animations', description: 'Background motion & blur' },
+  { id: 'ICONS', label: 'Icons & Tools', description: 'Packs, frames, slots' },
+  { id: 'BUTTONS', label: 'Buttons & Glass', description: 'Buttons, dock, sliders' },
 ];
 
 export const THEME_CATEGORIES: Array<CatalogOption<SlateThemeCategory>> = [
@@ -104,8 +104,8 @@ export const THEME_CATEGORIES: Array<CatalogOption<SlateThemeCategory>> = [
 
 export const UI_FONTS: Array<CatalogOption<UiFont> & { fontFamily: string; sample: string }> = [
   {
-    id: 'SYSTEM_BENGALI', label: 'System Bengali', description: 'Noto Sans Bengali, the Android default',
-    fontFamily: '"Noto Sans Bengali", "Hind Siliguri", system-ui, sans-serif', sample: 'Aa বাংলা Slate',
+    id: 'SYSTEM_BENGALI', label: 'Noto Sans', description: 'SLATE নোট • Abc 123',
+    fontFamily: '"Noto Sans Bengali", "Hind Siliguri", system-ui, sans-serif', sample: 'SLATE নোট • Abc 123',
   },
   {
     id: 'HIND_SILIGURI', label: 'Hind Siliguri', description: 'Rounded, friendly Bangla + Latin',
@@ -142,53 +142,53 @@ export const TOOL_ICON_STYLES: Array<CatalogOption<ToolIconStyle>> = [
 ];
 
 export const SURFACE_STYLES: Array<CatalogOption<SurfaceStyle>> = [
-  { id: 'FROSTED_GLASS', label: 'Frosted Glass', description: 'Translucent surface over blur' },
-  { id: 'SOLID_CRISP', label: 'Solid Crisp', description: 'Opaque surface, sharp edges' },
-  { id: 'AMOLED_PURE', label: 'AMOLED Pure', description: 'Pure black / pure white surface' },
-  { id: 'BLUR_ACRYLIC', label: 'Blur Acrylic', description: 'Heavier blur, tinted acrylic' },
+  { id: 'FROSTED_GLASS', label: 'Frosted Glass', description: 'Translucent layered glass' },
+  { id: 'SOLID_CRISP', label: 'Solid Crisp', description: 'High-clarity opaque cards' },
+  { id: 'AMOLED_PURE', label: 'Pure AMOLED', description: 'True #000000 battery-saving dark' },
+  { id: 'BLUR_ACRYLIC', label: 'Neon Rim', description: 'Luminous accent edge glow' },
 ];
 
 export const BG_ANIMATIONS: Array<CatalogOption<BgAnimation> & { dynamic: boolean }> = [
-  { id: 'NONE', label: 'None', description: 'Flat theme background', dynamic: false },
-  { id: 'AURORA_MESH', label: 'Aurora Mesh', description: 'Dual radial theme glows', dynamic: false },
-  { id: 'SOFT_PAPER', label: 'Soft Paper', description: 'Faint ruled notebook lines', dynamic: false },
-  { id: 'CALM_VIGNETTE', label: 'Calm Vignette', description: 'Gentle darkened edges', dynamic: false },
-  { id: 'BLUEPRINT_GRID', label: 'Blueprint Grid', description: 'Drafting grid over the base', dynamic: false },
-  { id: 'FLOATING_BOKEH', label: 'Floating Bokeh', description: 'Slow drifting light orbs', dynamic: true },
-  { id: 'SILK_WAVES', label: 'Silk Waves', description: 'Flowing diagonal silk bands', dynamic: true },
-  { id: 'STARLIGHT_PARALLAX', label: 'Starlight Parallax', description: 'Layered drifting star dots', dynamic: true },
-  { id: 'ZEN_RIPPLES', label: 'Zen Ripples', description: 'Breathing concentric rings', dynamic: true },
-  { id: 'PRISM_SWEEP', label: 'Prism Sweep', description: 'A slow prism light sweep', dynamic: true },
+  { id: 'NONE', label: 'Pure Static Tint', description: 'Zero-distraction serene static backdrop', dynamic: false },
+  { id: 'AURORA_MESH', label: 'Aurora Soft Breathe', description: 'Slow dual-corner atmospheric breath', dynamic: false },
+  { id: 'SOFT_PAPER', label: 'Paper Micro-Grain', description: 'Fine study notebook paper texture', dynamic: false },
+  { id: 'CALM_VIGNETTE', label: 'Calm Corner Vignette', description: 'Soft top & bottom ambient halo', dynamic: false },
+  { id: 'BLUEPRINT_GRID', label: 'Blueprint Tech Grid', description: 'Fine architectural drafting grid', dynamic: false },
+  { id: 'FLOATING_BOKEH', label: 'Floating Bokeh Orbs', description: 'Soft translucent drifting light orbs', dynamic: true },
+  { id: 'SILK_WAVES', label: 'Drifting Silk Waves', description: 'Smooth undulating silk light ribbons', dynamic: true },
+  { id: 'STARLIGHT_PARALLAX', label: 'Starlight Parallax', description: 'Gentle twinkling night & dusk particles', dynamic: true },
+  { id: 'ZEN_RIPPLES', label: 'Zen Ink Ripples', description: 'Calm expanding concentric ink rings', dynamic: true },
+  { id: 'PRISM_SWEEP', label: 'Prism Light Sweep', description: 'Diagonal architectural light beam', dynamic: true },
 ];
 
 export const BUTTON_STYLES: Array<CatalogOption<ButtonStyle>> = [
   { id: 'FROSTED_GLASS', label: 'Frosted Glass', description: 'Blurred translucent button' },
-  { id: 'NEON_BORDER', label: 'Neon Border', description: 'Dark fill, glowing accent rim' },
-  { id: 'CRISP_SOLID', label: 'Crisp Solid', description: 'Solid accent, flat and bold' },
-  { id: 'TINTED_PILL', label: 'Tinted Pill', description: 'Soft accent tint fill' },
-  { id: 'MINIMAL_LINE', label: 'Minimal Line', description: 'Transparent, hairline outline' },
-  { id: 'SOFT_CLAY', label: 'Soft Clay', description: 'Puffy clay with inner shadow' },
-  { id: 'NEON_CORE', label: 'Neon Core', description: 'Bright core, wide neon halo' },
-  { id: 'OUTLINE_GHOST', label: 'Outline Ghost', description: 'Ghost fill, dashed outline' },
+  { id: 'NEON_BORDER', label: 'Luminous Rim', description: 'Glowing accent edge sheen' },
+  { id: 'CRISP_SOLID', label: 'Solid Crisp', description: 'High-clarity opaque studio card' },
+  { id: 'TINTED_PILL', label: 'Tinted Pill', description: 'Borderless soft accent-tinted fill' },
+  { id: 'MINIMAL_LINE', label: 'Double Ring', description: 'Dual inner/outer ring frame' },
+  { id: 'SOFT_CLAY', label: 'Soft 3D Clay', description: 'Plush elevated pillow 3D shadow' },
+  { id: 'NEON_CORE', label: 'Accent Spine', description: 'Colored left accent highlight strip' },
+  { id: 'OUTLINE_GHOST', label: 'Dashed Sketch', description: 'Hand-drawn notebook dash outline' },
 ];
 
 export const BUTTON_SHAPES: Array<CatalogOption<ButtonShape>> = [
-  { id: 'ROUNDED_RECT', label: 'Rounded Rect', description: 'Uses the button roundness slider' },
-  { id: 'FULL_PILL', label: 'Full Pill', description: 'Fully rounded ends' },
-  { id: 'SQUIRCLE', label: 'Squircle', description: 'Superellipse corners' },
-  { id: 'SHARP_SQUARE', label: 'Sharp Square', description: 'Near-square corners' },
-  { id: 'ARCH_TOP', label: 'Arch Top', description: 'Domed top, flat base' },
-  { id: 'LEAF', label: 'Leaf', description: 'Asymmetric leaf corners' },
+  { id: 'ROUNDED_RECT', label: 'Smooth Rounded', description: 'Follows slider corner radius' },
+  { id: 'FULL_PILL', label: 'Capsule Pill', description: 'Full capsule pill endpoints' },
+  { id: 'SQUIRCLE', label: 'Squircle Pro', description: 'Super-ellipse soft square corners' },
+  { id: 'SHARP_SQUARE', label: 'Chamfer Tech', description: '45° cut modern tech corners' },
+  { id: 'ARCH_TOP', label: 'Diagonal Leaf', description: 'Asymmetric curved & crisp corners' },
+  { id: 'LEAF', label: 'Side Brackets', description: 'Open dual side accent brackets' },
 ];
 
 export const BORDER_STYLES: Array<CatalogOption<BorderStyle>> = [
-  { id: 'SOLID', label: 'Solid', description: 'Plain solid border' },
-  { id: 'HAIRLINE', label: 'Hairline', description: 'Thinnest visible line' },
-  { id: 'DASHED', label: 'Dashed', description: 'Dashed sketch border' },
-  { id: 'DOTTED', label: 'Dotted', description: 'Dotted border' },
-  { id: 'DOUBLE', label: 'Double', description: 'Twin-line frame' },
-  { id: 'GLOW', label: 'Glow', description: 'Accent border with halo' },
-  { id: 'NONE', label: 'None', description: 'Borderless, shadow only' },
+  { id: 'SOLID', label: 'Hairline', description: 'Crisp subtle studio outline' },
+  { id: 'HAIRLINE', label: 'Bold Frame', description: 'Strong structured frame border' },
+  { id: 'DASHED', label: 'Dashed Sketch', description: 'Hand-drawn notebook dash stroke' },
+  { id: 'DOTTED', label: 'Double Ring', description: 'Editorial dual-border frame' },
+  { id: 'DOUBLE', label: 'Accent Spine', description: 'Signature colored left highlight bar' },
+  { id: 'GLOW', label: 'Luminous Rim', description: 'Glowing outer accent halo rim' },
+  { id: 'NONE', label: 'Borderless Float', description: 'Clean borderless soft float' },
 ];
 
 export const ICON_FRAME_SHAPES: Array<CatalogOption<IconFrameShape>> = [
@@ -200,39 +200,39 @@ export const ICON_FRAME_SHAPES: Array<CatalogOption<IconFrameShape>> = [
 ];
 
 export const FOLDER_STYLES: Array<CatalogOption<FolderStyle>> = [
-  { id: 'CLASSIC_TAB', label: 'Classic Tab', description: 'Folder tab on a tinted card' },
-  { id: 'GLASS_CARD', label: 'Glass Card', description: 'Frosted translucent folder' },
-  { id: 'MINIMAL_OUTLINE', label: 'Minimal Outline', description: 'Outline only, no fill' },
-  { id: 'STACKED_PAPER', label: 'Stacked Paper', description: 'Layered paper sheets' },
+  { id: 'CLASSIC_TAB', label: 'Classic Tab', description: 'Signature raised folder tab look' },
+  { id: 'GLASS_CARD', label: 'Glass Binder', description: 'Translucent glass sleeve & accent bar' },
+  { id: 'MINIMAL_OUTLINE', label: 'Minimal Tile', description: 'Clean modern card with soft badge' },
+  { id: 'STACKED_PAPER', label: 'Cyber HUD', description: 'Glowing tech bracket folder frame' },
 ];
 
 export const DOCK_STYLES: Array<CatalogOption<DockStyle>> = [
-  { id: 'CLASSIC_BAR', label: 'Classic Bar', description: 'Full-width bottom bar' },
-  { id: 'SLIM_RAIL', label: 'Slim Rail', description: 'Narrow centered rail' },
-  { id: 'FLOATING_PILL', label: 'Floating Pill', description: 'Detached floating pill' },
+  { id: 'FLOATING_PILL', label: 'Floating Pill', description: 'Rounded floating studio bar' },
+  { id: 'SLIM_RAIL', label: 'Slim Edge', description: 'Compact sleek rail look' },
+  { id: 'CLASSIC_BAR', label: 'Classic Pro', description: 'Structured studio toolbar' },
 ];
 
 export const SOUND_PROFILES: Array<CatalogOption<SoundProfile>> = [
-  { id: 'SOFT_TAP', label: 'Soft Tap', description: 'Short muted tap on press' },
-  { id: 'GLASS_CHIME', label: 'Glass Chime', description: 'Bright glassy ping' },
-  { id: 'SILENT', label: 'Silent', description: 'No interface sounds' },
+  { id: 'SOFT_TAP', label: 'Crisp Tap', description: 'Mechanical click + snappy haptic' },
+  { id: 'GLASS_CHIME', label: 'Soft Paper', description: 'Gentle tactile rustle feel' },
+  { id: 'SILENT', label: 'Silent', description: 'Visual feedback only' },
 ];
 
 export const LAUNCHER_ICONS: Array<CatalogOption<LauncherIcon> & { gradient: string; fg: string }> = [
   {
-    id: 'SAGE_EMERALD', label: 'Sage Emerald', description: 'Signature green launcher',
+    id: 'SAGE_EMERALD', label: 'SLATE Classic', description: 'Signature blue studio icon',
     gradient: 'linear-gradient(145deg, #38B58A, #1B8A65 55%, #0F5C44)', fg: '#FFFFFF',
   },
   {
-    id: 'MIDNIGHT_INK', label: 'Midnight Ink', description: 'Near-black ink launcher',
+    id: 'MIDNIGHT_INK', label: 'Dark Obsidian', description: 'Matte black & champagne gold',
     gradient: 'linear-gradient(145deg, #2A2A30, #101014 60%, #000000)', fg: '#F4F4F5',
   },
   {
-    id: 'AURORA_PRISM', label: 'Aurora Prism', description: 'Violet-to-sky prism launcher',
+    id: 'AURORA_PRISM', label: 'Neon Pulse', description: 'Midnight cyber cyan & magenta',
     gradient: 'linear-gradient(145deg, #A689E1, #6C8CE6 55%, #38B58A)', fg: '#FFFFFF',
   },
   {
-    id: 'PAPER_CREAM', label: 'Paper Cream', description: 'Warm cream paper launcher',
+    id: 'PAPER_CREAM', label: 'Minimal Paper', description: 'Clean ivory & ink nib',
     gradient: 'linear-gradient(145deg, #FFF9EC, #F3E7C8 60%, #E4D3A8)', fg: '#5B4A1F',
   },
 ];
@@ -303,34 +303,34 @@ export interface SliderDef {
 }
 
 export const CUSTOMIZATION_SLIDERS: SliderDef[] = [
-  { key: 'cardRoundness', label: 'Card roundness', description: 'Corner radius of cards', min: 2, max: 28, step: 1, defaultValue: 16, unit: 'px' },
-  { key: 'buttonRoundness', label: 'Button / icon roundness', description: 'Corner radius of buttons and icon frames', min: 2, max: 24, step: 1, defaultValue: 12, unit: 'px' },
-  { key: 'borderStroke', label: 'Border stroke', description: 'Border thickness', min: 0, max: 3.5, step: 0.1, defaultValue: 1.2, unit: 'px' },
-  { key: 'toolbarRoundness', label: 'Toolbar / dock roundness', description: 'Corner radius of toolbars and the dock', min: 6, max: 32, step: 1, defaultValue: 22, unit: 'px' },
-  { key: 'glassBlur', label: 'Glass blur', description: 'Backdrop blur for glass surfaces', min: 0, max: 24, step: 1, defaultValue: 14, unit: 'px' },
+  { key: 'cardRoundness', label: 'Card roundness', description: 'Corner radius of cards', min: 2, max: 28, step: 1, defaultValue: 7, unit: 'dp' },
+  { key: 'buttonRoundness', label: 'Button / icon roundness', description: 'Corner radius of buttons and icon frames', min: 2, max: 24, step: 1, defaultValue: 7, unit: 'dp' },
+  { key: 'borderStroke', label: 'Border stroke', description: 'Border thickness', min: 0, max: 3.5, step: 0.1, defaultValue: 1.0, unit: 'dp' },
+  { key: 'toolbarRoundness', label: 'Toolbar / dock roundness', description: 'Corner radius of toolbars and the dock', min: 6, max: 32, step: 1, defaultValue: 7, unit: 'dp' },
+  { key: 'glassBlur', label: 'Glass blur', description: 'Backdrop blur for glass surfaces', min: 0, max: 24, step: 1, defaultValue: 24, unit: 'dp' },
 ];
 
 export const DEFAULT_CUSTOMIZATION: CustomizationState = {
   uiFont: 'SYSTEM_BENGALI',
   iconPack: 'AUTO_PACK',
   toolIconStyle: 'REALISTIC_STUDIO',
-  surfaceStyle: 'FROSTED_GLASS',
-  bgAnimation: 'AURORA_MESH',
-  buttonStyle: 'FROSTED_GLASS',
+  surfaceStyle: 'AMOLED_PURE',
+  bgAnimation: 'CALM_VIGNETTE',
+  buttonStyle: 'NEON_BORDER',
   buttonShape: 'ROUNDED_RECT',
-  borderStyle: 'SOLID',
+  borderStyle: 'GLOW',
   iconFrameShape: 'ROUNDED_SQUARE',
-  folderStyle: 'CLASSIC_TAB',
-  dockStyle: 'CLASSIC_BAR',
-  soundProfile: 'SOFT_TAP',
+  folderStyle: 'MINIMAL_OUTLINE',
+  dockStyle: 'SLIM_RAIL',
+  soundProfile: 'SILENT',
   launcherIcon: 'SAGE_EMERALD',
   selectionRing: 'ACCENT_RING',
-  topTabsMode: 'AUTO_HIDE_PULL_DOWN',
-  cardRoundness: 16,
-  buttonRoundness: 12,
-  borderStroke: 1.2,
-  toolbarRoundness: 22,
-  glassBlur: 14,
+  topTabsMode: 'ALWAYS_OFF',
+  cardRoundness: 7,
+  buttonRoundness: 7,
+  borderStroke: 1.0,
+  toolbarRoundness: 7,
+  glassBlur: 24,
   iconSlots: {},
 };
 

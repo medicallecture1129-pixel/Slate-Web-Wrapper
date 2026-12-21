@@ -435,6 +435,7 @@ export interface AppSettings {
   themeMode: ThemeMode;
   selectedPaletteId: string;
   __androidDesignV1?: boolean;
+  __screenshotInterfaceV2?: boolean;
   highContrast: boolean;
   language: AppLanguage;
   defaultPenStyle: PenStyle;

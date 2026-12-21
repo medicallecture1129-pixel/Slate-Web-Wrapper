@@ -103,55 +103,66 @@ export function SettingsScreen() {
   const cardStyle = {
     background: resolvedTheme.surface,
     borderColor: resolvedTheme.border,
-    borderRadius: resolvedTheme.preset.radii.cardPx,
+    borderRadius: 10,
   };
 
-  const ToggleRow = ({
-    label,
-    checked,
-    onChange,
-  }: {
-    label: string;
-    checked: boolean;
-    onChange: (v: boolean) => void;
-  }) => (
-    <label className="flex items-center justify-between gap-3 py-2 cursor-pointer text-xs sm:text-sm">
+  const ToggleRow = ({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) => (
+    <div className="flex items-center justify-between gap-3 py-2.5 text-[15px]">
       <span>{label}</span>
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        className="w-4 h-4 accent-current cursor-pointer"
-        style={{ accentColor: resolvedTheme.accent }}
-      />
-    </label>
+      <button type="button" role="switch" aria-checked={checked} aria-label={label}
+        onClick={() => onChange(!checked)}
+        className="relative w-[52px] h-[30px] rounded-full shrink-0 transition"
+        style={{ background: checked ? '#90BB73' : '#3A3524', border: '1px solid rgba(212,176,89,.45)' }}>
+        <span className="absolute top-[3px] w-[22px] h-[22px] rounded-full transition-all"
+          style={{ left: checked ? 25 : 3, background: checked ? '#141A10' : '#8A7F5C' }} />
+      </button>
+    </div>
   );
 
   return (
-    <div className="p-4 sm:p-6 max-w-5xl mx-auto space-y-6 pb-24">
-      <h1 className="text-xl font-extrabold flex items-center gap-2">
-        <Sliders size={20} style={{ color: resolvedTheme.accent }} />
-        {strings.settingsTitle}
-      </h1>
+    <div className="px-[14px] pt-3 space-y-3.5 pb-24">
+      <h1 className="text-[21px] font-medium -mx-[14px] -mt-3 px-4 h-[62px] flex items-center border-b" style={{borderColor:resolvedTheme.dockBorder}}>{strings.settingsTitle}</h1>
 
-      <div className="grid grid-cols-2 gap-3">
-        <button type="button" onClick={() => setOverlayScreen('THEME_STORE')}
-          className="p-4 rounded-2xl font-bold text-sm text-left border" style={cardStyle}>
-          <Palette size={20} style={{ color: resolvedTheme.accent }} />
-          <span className="block mt-2">SLATE Theme Store</span>
-          <span className="block text-xs font-medium opacity-70">Themes, animations, icons, buttons</span>
-        </button>
+      <section className="p-4 border space-y-3" style={cardStyle}>
+        <h2 className="text-[17px] font-medium" style={{color:'#9DBE8C'}}>Appearance &amp; Language</h2>
+        <div className="flex items-center gap-3 p-3.5 border" style={{borderColor:resolvedTheme.dockBorder,borderRadius:10,background:resolvedTheme.surface2}}>
+          <Palette size={22} color="#C084FC" />
+          <div className="flex-1 min-w-0">
+            <div className="text-[15px] font-medium" style={{color:resolvedTheme.accent}}>SLATE Theme Store</div>
+            <div className="text-[12px] truncate" style={{color:resolvedTheme.muted}}>{resolvedTheme.preset.name} ({resolvedTheme.isDark?'Dark':'Light'}) • Calm Corner Vignette</div>
+            <div className="text-[12px] truncate" style={{color:resolvedTheme.muted}}>Luminous Rim • Smooth Rounded</div>
+          </div>
+          <button type="button" onClick={() => setOverlayScreen('THEME_STORE')}
+            className="px-4 h-10 rounded-full font-semibold text-[14px] shrink-0"
+            style={{background:resolvedTheme.accent,color:resolvedTheme.accentFg}}>Open Store</button>
+        </div>
+        <div className="text-[14px]">App Language</div>
+        <div className="flex gap-2">
+          {([['ENGLISH','English'],['BANGLA','বাংলা']] as Array<[AppLanguage,string]>).map(([lang,lbl])=>(
+            <button key={lang} type="button" onClick={()=>updateSettings({language:lang})}
+              className="flex-1 h-[46px] border text-[15px]"
+              style={{borderRadius:8,borderColor:settings.language===lang?resolvedTheme.accent:resolvedTheme.dockBorder,
+                background:settings.language===lang?'rgba(212,176,89,.16)':'transparent',
+                color:settings.language===lang?resolvedTheme.accent:resolvedTheme.text}}>{lbl}</button>
+          ))}
+        </div>
+      </section>
+
+      <section className="p-4 border space-y-3" style={cardStyle}>
+        <h2 className="text-[17px] font-medium" style={{color:'#9DBE8C'}}>Page Layout</h2>
+        <div className="border flex flex-col items-center py-5 gap-3" style={{borderColor:resolvedTheme.dockBorder,borderRadius:10}}>
+          <div className="w-[74px] h-[104px] border-2" style={{background:'#06112F',borderColor:'#E5E7EB',borderRadius:3}} />
+          <span className="px-3 py-1 rounded-full text-[12px] bg-black/60 text-white/85">A4 • 210×297 mm • Portrait</span>
+        </div>
+        <div className="text-[13px]" style={{color:resolvedTheme.muted}}>A4 • 210×297 mm • Portrait • Blank</div>
         <button type="button" onClick={() => setOverlayScreen('EDITOR_SETTINGS')}
-          className="p-4 rounded-2xl font-bold text-sm text-left border" style={cardStyle}>
-          <Sliders size={20} style={{ color: resolvedTheme.accent }} />
-          <span className="block mt-2">Editor Settings</span>
-          <span className="block text-xs font-medium opacity-70">Top tabs, save, stylus, accessibility</span>
-        </button>
-      </div>
+          className="w-full h-[50px] rounded-full font-semibold text-[15px]"
+          style={{background:resolvedTheme.accent,color:resolvedTheme.accentFg}}>▦&nbsp; Configure Page Layout</button>
+      </section>
 
       {/* 1. Theme Mode & Language */}
       <section className="p-4 border space-y-4" style={cardStyle}>
-        <h2 className="text-sm font-bold flex items-center gap-2">
+        <h2 className="text-[17px] font-medium" style={{color:'#9DBE8C'}}>
           <Palette size={16} style={{ color: resolvedTheme.accent }} />
           {strings.themeSection}
         </h2>
@@ -284,7 +295,7 @@ export function SettingsScreen() {
 
       {/* 2. Editor & Save Defaults */}
       <section className="p-4 border space-y-3" style={cardStyle}>
-        <h2 className="text-sm font-bold">{strings.editorDefaults}</h2>
+        <h2 className="text-[17px] font-medium" style={{color:'#9DBE8C'}}>{strings.editorDefaults}</h2>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
           <div>
@@ -365,7 +376,7 @@ export function SettingsScreen() {
       {/* 3. Stylus & Handwriting + One-Handed */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <section className="p-4 border space-y-1" style={cardStyle}>
-          <h2 className="text-sm font-bold mb-2">{strings.stylusSection}</h2>
+          <h2 className="text-[17px] font-medium" style={{color:'#9DBE8C'}}>{strings.stylusSection}</h2>
           <ToggleRow label={strings.palmRejection} checked={settings.palmRejection} onChange={(v) => updateSettings({ palmRejection: v })} />
           <ToggleRow label={strings.stylusOnly} checked={settings.stylusOnlyMode} onChange={(v) => updateSettings({ stylusOnlyMode: v })} />
           <ToggleRow label={strings.handwritingSmoothing} checked={settings.handwritingSmoothing} onChange={(v) => updateSettings({ handwritingSmoothing: v })} />
@@ -374,7 +385,7 @@ export function SettingsScreen() {
         </section>
 
         <section className="p-4 border space-y-2" style={cardStyle}>
-          <h2 className="text-sm font-bold mb-2">{strings.oneHandedAndAccess}</h2>
+          <h2 className="text-[17px] font-medium" style={{color:'#9DBE8C'}}>{strings.oneHandedAndAccess}</h2>
           <ToggleRow label={strings.oneHandedMode} checked={settings.oneHandedMode} onChange={(v) => updateSettings({ oneHandedMode: v })} />
           <ToggleRow label={strings.leftHandedMode} checked={settings.leftHandedMode} onChange={(v) => updateSettings({ leftHandedMode: v })} />
           <ToggleRow label={strings.largeButtonsMode} checked={settings.largeButtonsMode} onChange={(v) => updateSettings({ largeButtonsMode: v })} />
@@ -399,7 +410,7 @@ export function SettingsScreen() {
       {/* 4. Security & Storage Backup */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <section className="p-4 border space-y-3" style={cardStyle}>
-          <h2 className="text-sm font-bold flex items-center gap-2">
+          <h2 className="text-[17px] font-medium" style={{color:'#9DBE8C'}}>
             <Shield size={16} style={{ color: resolvedTheme.accent }} />
             {strings.appLockSection}
           </h2>
@@ -445,7 +456,7 @@ export function SettingsScreen() {
         </section>
 
         <section className="p-4 border space-y-3" style={cardStyle}>
-          <h2 className="text-sm font-bold flex items-center gap-2">
+          <h2 className="text-[17px] font-medium" style={{color:'#9DBE8C'}}>
             <Archive size={16} style={{ color: resolvedTheme.accent }} />
             {strings.storageAndBackup}
           </h2>
@@ -503,7 +514,7 @@ export function SettingsScreen() {
       </div>
       {/* 5. Notebook templates / covers / custom sizes / pen presets / signatures */}
       <section className="p-4 border space-y-3" style={cardStyle}>
-        <h2 className="text-sm font-bold">Notebook Templates & Covers</h2>
+        <h2 className="text-[17px] font-medium" style={{color:'#9DBE8C'}}>Notebook Templates & Covers</h2>
         <div className="flex flex-wrap gap-2 text-xs">
           {notebookTemplates.map((t) => (
             <button key={t.id} type="button" onClick={() => createFromTemplate(t)}
@@ -585,7 +596,7 @@ export function SettingsScreen() {
 
       {/* 6. Workspace folder, overlay, notifications, recording, scanner defaults */}
       <section className="p-4 border space-y-3" style={cardStyle}>
-        <h2 className="text-sm font-bold">Workspace Folder, Overlay & Device</h2>
+        <h2 className="text-[17px] font-medium" style={{color:'#9DBE8C'}}>Workspace Folder, Overlay & Device</h2>
         <div className="text-xs opacity-80">
           {workspaceInfo.connected
             ? `Connected: ${workspaceInfo.name} (via ${workspaceInfo.via === 'native' ? 'Android folder picker' : 'browser File System Access'})`
@@ -641,7 +652,7 @@ export function SettingsScreen() {
 
       {/* Google Drive sync + 24h auto-backup (blueprint engines) */}
       <section className="p-4 border space-y-3" style={cardStyle}>
-        <h2 className="text-sm font-bold">Google Drive Sync &amp; Auto-Backup</h2>
+        <h2 className="text-[17px] font-medium" style={{color:'#9DBE8C'}}>Google Drive Sync &amp; Auto-Backup</h2>
         <p className="text-xs opacity-75">Drive sync uses your own Google OAuth Web client ID (Drive API enabled, this site as authorised origin). Files upload to “Slate Backups”; unchanged files are skipped by SHA-256, deletes are soft (trash).</p>
         <input value={driveClientId} onChange={e => setDriveClientId(e.target.value)}
           placeholder="Google OAuth Web client ID" autoComplete="off"
@@ -665,7 +676,7 @@ export function SettingsScreen() {
 
       {/* 7. Vault (AES-GCM) + backup v2 */}
       <section className="p-4 border space-y-3" style={cardStyle}>
-        <h2 className="text-sm font-bold flex items-center gap-2"><Shield size={16} style={{ color: resolvedTheme.accent }} /> Vault (AES-256-GCM)</h2>
+        <h2 className="text-[17px] font-medium" style={{color:'#9DBE8C'}}><Shield size={16} style={{ color: resolvedTheme.accent }} /> Vault (AES-256-GCM)</h2>
         <p className="text-xs opacity-75">Vault items are encrypted with PBKDF2 + AES-GCM before storage. The password is never stored — losing it means losing the vault.</p>
         <div className="flex flex-wrap gap-2 text-xs">
           <input type="password" value={vaultSecretInput} onChange={(e) => setVaultSecretInput(e.target.value)}

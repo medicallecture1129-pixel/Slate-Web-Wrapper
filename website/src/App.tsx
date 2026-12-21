@@ -16,6 +16,7 @@ import {
   Home,
   ImagePlus,
   LayoutPanelLeft,
+  Layers,
   Link2,
   Loader2,
   Lock,
@@ -1354,8 +1355,7 @@ function EditorView() {
 
       {/* Bottom dock (Android 3-tier: left bar / centre tools / right page bar) */}
       {!hideBars && (
-        <footer className="relative shrink-0 border-t backdrop-blur-xl"
-          style={{ background: resolvedTheme.dockBg, borderColor: resolvedTheme.dockBorder }}>
+        <footer className="relative shrink-0 px-1.5 pb-1.5 pt-1" style={{ background: 'transparent' }}>
           <ToolOptionsPopup
             popup={popup}
             onClose={() => setPopup('NONE')}
@@ -1508,49 +1508,48 @@ function EditorView() {
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-1 px-2 py-1.5">
+          <div className="flex items-stretch gap-1.5">
             {/* Left small bar */}
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex items-center gap-0.5 shrink-0 border px-1.5 py-1" style={{ background: '#0B0C11', borderColor: resolvedTheme.dockBorder, borderRadius: 10 }}>
               <button type="button" onClick={requestExit} title="Back" className="p-2 rounded-xl transition active:scale-95" style={iconBtn()}>
-                <ChevronLeft size={17} />
+                <ChevronLeft size={20} color="#38BDF8" />
               </button>
               <button type="button" title="Main menu"
                 onClick={() => { setMainMenuOpen((v) => !v); setMoreMenuOpen(false); setTreasureOpen(false); setPopup('NONE'); }}
                 className="p-2 rounded-xl transition active:scale-95" style={iconBtn(mainMenuOpen)}>
-                <Menu size={17} />
+                <Menu size={20} color="#D4B059" />
               </button>
               <button type="button" title={strings.treasureBoxTitle}
                 onClick={() => { setTreasureOpen((v) => !v); setMainMenuOpen(false); setMoreMenuOpen(false); setPopup('NONE'); }}
                 className="p-2 rounded-xl transition active:scale-95" style={iconBtn(treasureOpen)}>
-                <Sparkles size={17} />
+                <Layers size={20} color="#F5F0E1" />
               </button>
               <button type="button" title={strings.searchInPdf}
                 onClick={() => { setSearchOpen((v) => !v); setMainMenuOpen(false); setMoreMenuOpen(false); }}
                 className="p-2 rounded-xl transition active:scale-95" style={iconBtn(searchOpen)}>
-                <Search size={17} />
+                <Search size={20} color="#38BDF8" />
               </button>
               <button type="button" title={strings.moreOptions}
                 onClick={() => { setMoreMenuOpen((v) => !v); setMainMenuOpen(false); setTreasureOpen(false); setPopup('NONE'); }}
                 className="p-2 rounded-xl transition active:scale-95" style={iconBtn(moreMenuOpen)}>
-                <MoreVertical size={17} />
+                <span className="flex flex-col items-center gap-[3px] px-1" aria-hidden><span className="w-[5px] h-[5px] rounded-full bg-sky-400"/><span className="w-[5px] h-[5px] rounded-full bg-amber-400"/><span className="w-[5px] h-[5px] rounded-full bg-teal-300"/></span>
               </button>
             </div>
 
             {/* Centre tool bar */}
-            <div className="flex items-center gap-1 overflow-x-auto flex-1 min-w-40 justify-start sm:justify-center py-0.5">
+            <div className="flex items-center gap-0.5 overflow-x-auto flex-1 min-w-40 justify-start sm:justify-center border px-1.5 py-1" style={{ background: '#0B0C11', borderColor: resolvedTheme.dockBorder, borderRadius: 10 }}>
               <button type="button" title="Read / Pan"
                 onClick={() => { setTool('PAN_READ'); setPopup('NONE'); }}
                 className="flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-xl text-[10px] font-bold shrink-0 transition active:scale-95"
                 style={iconBtn(tool === 'PAN_READ')}>
-                <Hand size={18} /> Read
+                <Hand size={20} color="#E5E7EB" />
               </button>
               {toolButtons.map(({ id, pop, label, Icon, color }) => (
                 <button key={id} type="button" title={`${label} (tap again for options)`}
                   onClick={() => tapTool(id, pop)}
                   className="relative flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-xl text-[10px] font-bold shrink-0 transition active:scale-95"
                   style={iconBtn(tool === id || popup === pop)}>
-                  <Icon size={18} />
-                  {label}
+                  <Icon size={20} />
                   {color !== undefined && (
                     <span className="absolute bottom-1 w-4 h-1 rounded-full" style={{ backgroundColor: argbToCss(color) }} />
                   )}
@@ -1560,39 +1559,39 @@ function EditorView() {
                 onClick={() => { setPopup(popup === 'INSERT' ? 'NONE' : 'INSERT'); setMainMenuOpen(false); setMoreMenuOpen(false); }}
                 className="flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-xl text-[10px] font-bold shrink-0 transition active:scale-95"
                 style={iconBtn(popup === 'INSERT')}>
-                <Plus size={18} /> Insert
+                <Plus size={20} />
               </button>
-              <button type="button" title="Sticky note"
+              <button type="button" title="Sticky note" hidden
                 onClick={() => { setTool('STICKY_NOTE'); setPopup('NONE'); }}
                 className="flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-xl text-[10px] font-bold shrink-0 transition active:scale-95"
                 style={iconBtn(tool === 'STICKY_NOTE')}>
                 <StickyNote size={18} /> Sticky
               </button>
-              <button type="button" title="Image"
+              <button type="button" title="Image" hidden
                 onClick={() => { setTool('IMAGE'); openInsertDialog('IMAGE'); }}
                 className="flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-xl text-[10px] font-bold shrink-0 transition active:scale-95"
                 style={iconBtn(tool === 'IMAGE')}>
                 <ImagePlus size={18} /> Image
               </button>
-              <button type="button" title="Signature"
+              <button type="button" title="Signature" hidden
                 onClick={() => { setTool('SIGNATURE'); openInsertDialog('SIGNATURE'); }}
                 className="flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-xl text-[10px] font-bold shrink-0 transition active:scale-95"
                 style={iconBtn(tool === 'SIGNATURE')}>
                 <PenLine size={18} /> Sign
               </button>
-              <button type="button" title="Stamp / sticker / link"
+              <button type="button" title="Stamp / sticker / link" hidden
                 onClick={() => { setTool('STAMP'); openInsertDialog('STAMP'); }}
                 className="flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-xl text-[10px] font-bold shrink-0 transition active:scale-95"
                 style={iconBtn(tool === 'STAMP' || tool === 'STICKER' || tool === 'INTERNAL_LINK')}>
                 <Stamp size={18} /> Stamp
               </button>
-              <button type="button" title={strings.voiceNoteLabel}
+              <button type="button" title={strings.voiceNoteLabel} hidden
                 onClick={() => { setTool('VOICE_NOTE'); openInsertDialog('VOICE_NOTE'); }}
                 className="flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-xl text-[10px] font-bold shrink-0 transition active:scale-95"
                 style={iconBtn(tool === 'VOICE_NOTE')}>
                 <Mic size={18} /> Voice
               </button>
-              <button type="button" title="Internal page link"
+              <button type="button" title="Internal page link" hidden
                 onClick={() => { setTool('INTERNAL_LINK'); openInsertDialog('INTERNAL_LINK'); }}
                 className="flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-xl text-[10px] font-bold shrink-0 transition active:scale-95"
                 style={iconBtn(tool === 'INTERNAL_LINK')}>
@@ -1601,38 +1600,38 @@ function EditorView() {
             </div>
 
             {/* Right page bar */}
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex items-center gap-0.5 shrink-0 border px-1.5 py-1" style={{ background: '#0B0C11', borderColor: resolvedTheme.dockBorder, borderRadius: 10 }}>
               <button type="button" title={strings.undo} disabled={!canUndo} onClick={undo}
                 className="p-2 rounded-xl transition active:scale-95 disabled:opacity-35" style={iconBtn()}>
-                <Undo2 size={16} />
+                <Undo2 size={19} color="#7DD3FC" />
               </button>
               <button type="button" title={strings.redo} disabled={!canRedo} onClick={redo}
                 className="p-2 rounded-xl transition active:scale-95 disabled:opacity-35" style={iconBtn()}>
-                <Redo2 size={16} />
+                <Redo2 size={19} color="#7DD3FC" />
               </button>
               <button type="button" title={strings.addPageAfter} disabled={readOnly}
                 onClick={() => void addBlankPageAt(pdfBytes, page + 1)
                   .then((b) => applyPageOp(b, (o) => (o > page ? o + 1 : o), page + 1))}
                 className="p-2 rounded-xl transition active:scale-95 disabled:opacity-35" style={iconBtn()}>
-                <FilePlus2 size={16} />
+                <FilePlus2 size={19} color="#F5F0E1" />
               </button>
               <button type="button" title="Previous page" disabled={page <= 0} onClick={() => goToPage(page - 1)}
                 className="p-2 rounded-xl transition active:scale-95 disabled:opacity-35" style={iconBtn()}>
-                <ChevronLeft size={16} />
+                <ChevronLeft size={19} />
               </button>
               <button type="button" title={strings.goToPage} onClick={() => setDialog('GOTO')}
                 className="px-2 py-2 rounded-xl text-[11px] font-extrabold tabular-nums transition active:scale-95" style={iconBtn()}>
-                {page + 1}/{pageCount}
+                <span aria-hidden>▦</span> {page + 1}/{pageCount}
               </button>
-              <button type="button" title={strings.thumbnailSidebar} onClick={() => setSidebarOpen(true)}
+              <button type="button" title={strings.thumbnailSidebar} hidden onClick={() => setSidebarOpen(true)}
                 className="p-2 rounded-xl transition active:scale-95" style={iconBtn(sidebarOpen)}>
                 <LayoutPanelLeft size={16} />
               </button>
               <button type="button" title="Next page" disabled={page >= pageCount - 1} onClick={() => goToPage(page + 1)}
                 className="p-2 rounded-xl transition active:scale-95 disabled:opacity-35" style={iconBtn()}>
-                <ChevronRight size={16} />
+                <ChevronRight size={19} />
               </button>
-              <span className="hidden md:flex items-center gap-0.5">
+              <span className="hidden">
                 <button type="button" title="Zoom out" onClick={() => setZoom((z) => Math.max(0.4, +(z - 0.25).toFixed(2)))}
                   className="p-2 rounded-xl transition active:scale-95" style={iconBtn()}>
                   <ZoomOut size={15} />
@@ -2251,11 +2250,11 @@ function EditorView() {
 /* Main shell                                                          */
 /* ------------------------------------------------------------------ */
 
-const TABS: Array<{ id: MainTab; labelKey: 'navHome' | 'navRecent' | 'navFavorites' | 'navSettings'; Icon: LucideIcon }> = [
-  { id: 'HOME', labelKey: 'navHome', Icon: Home },
-  { id: 'RECENT', labelKey: 'navRecent', Icon: Clock },
-  { id: 'FAVORITES', labelKey: 'navFavorites', Icon: Star },
-  { id: 'SETTINGS', labelKey: 'navSettings', Icon: SettingsIcon },
+const TABS: Array<{ id: MainTab; labelKey: 'navHome' | 'navRecent' | 'navFavorites' | 'navSettings'; Icon: LucideIcon; color: string }> = [
+  { id: 'HOME', labelKey: 'navHome', Icon: Home, color: '#34D399' },
+  { id: 'RECENT', labelKey: 'navRecent', Icon: Clock, color: '#38BDF8' },
+  { id: 'FAVORITES', labelKey: 'navFavorites', Icon: Star, color: '#F59E0B' },
+  { id: 'SETTINGS', labelKey: 'navSettings', Icon: SettingsIcon, color: '#EAB308' },
 ];
 
 function Shell() {
@@ -2319,22 +2318,22 @@ function Shell() {
       style={{ background: resolvedTheme.backgroundCss, color: resolvedTheme.text }}>
       <OnboardingScreen />
       {wide && (
-        <nav aria-label="Navigation rail" className="fixed left-0 top-0 bottom-0 z-30 w-[76px] flex flex-col items-center gap-1 py-4 border-r backdrop-blur-xl"
-          style={{ background: resolvedTheme.dockBg, borderColor: resolvedTheme.dockBorder }}>
-          {TABS.map(({ id, labelKey, Icon }) => {
+        <nav aria-label="Navigation rail" className="fixed left-0 top-0 bottom-0 z-30 w-[86px] flex flex-col items-center gap-2.5 py-3 border-r"
+          style={{ background: resolvedTheme.isDark ? '#0B0B09' : resolvedTheme.dockBg, borderColor: resolvedTheme.dockBorder }}>
+          {TABS.map(({ id, labelKey, Icon, color }) => {
             const selected = activeTab === id;
             return (
               <button key={id} type="button" onClick={() => setActiveTab(id)}
-                className="w-16 flex flex-col items-center gap-0.5 py-2 text-[11px] transition active:scale-95"
-                style={{ color: selected ? resolvedTheme.accent : resolvedTheme.muted, fontWeight: selected ? 700 : 500 }}>
-                <span className="flex items-center justify-center w-14 h-8 rounded-full" style={selected ? { background: resolvedTheme.dockActiveBg } : undefined}><Icon size={24} /></span>
+                className="w-[76px] flex flex-col items-center gap-1 py-1 text-[12px] transition active:scale-95"
+                style={{ color: selected ? '#E7D9AE' : resolvedTheme.muted, fontWeight: selected ? 600 : 500 }}>
+                <span className="flex items-center justify-center w-[62px] h-[34px] rounded-full" style={selected ? { background: 'rgba(212,176,89,0.20)' } : undefined}><Icon size={25} color={color} fill={id==='FAVORITES' ? color : 'none'} /></span>
                 {strings[labelKey]}
               </button>
             );
           })}
         </nav>
       )}
-      <main className={wide ? 'pb-10 pl-[76px]' : 'pb-28'}>
+      <main className={wide ? 'pb-10 pl-[86px]' : 'pb-28'}>
         {activeTab === 'HOME' && <HomeScreen />}
         {activeTab === 'RECENT' && <RecentScreen />}
         {activeTab === 'FAVORITES' && <FavoritesScreen />}
@@ -2354,7 +2353,7 @@ function Shell() {
           borderRadius: settings.dockStyle === 'CLASSIC_BAR' ? 0 : (settings.toolbarRoundness ?? resolvedTheme.preset.radii.dockPx),
         }}
       >
-        {TABS.map(({ id, labelKey, Icon }) => {
+        {TABS.map(({ id, labelKey, Icon, color }) => {
           const selected = activeTab === id;
           return (
             <button key={id} type="button" onClick={() => setActiveTab(id)}
@@ -2365,7 +2364,7 @@ function Shell() {
               }}>
               <span className="flex items-center justify-center w-16 h-8 rounded-full"
                 style={selected ? { background: resolvedTheme.dockActiveBg } : undefined}>
-                <Icon size={24} />
+                <Icon size={24} color={color} fill={id==='FAVORITES' ? color : 'none'} />
               </span>
               {strings[labelKey]}
             </button>

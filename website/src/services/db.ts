@@ -33,8 +33,8 @@ const DB_VERSION = 2;
 const SETTINGS_KEY = 'slate_app_settings_v1';
 
 export const DefaultAppSettings: AppSettings = {
-  themeMode: 'LIGHT',
-  selectedPaletteId: 'sage', // Android default
+  themeMode: 'DARK',
+  selectedPaletteId: 'ochre', // Abd's actual configured interface (screenshot PDF): Champagne Ochre + Dark
   highContrast: false,
   language: 'ENGLISH', // Android default
   defaultPenStyle: 'BALLPOINT',
@@ -131,6 +131,10 @@ export const DefaultAppSettings: AppSettings = {
   scannerDefaultFilter: 'ENHANCE', scannerQuality: 'FULL_HD', scannerAspectGuide: 'AUTO',
   defaultCoverStyle: 'CLASSIC_BLUE', incrementalAutoSaveEnabled: true,
   touchDebugOverlay: false, lastToolName: 'PEN',
+  folderStyle: 'MINIMAL_OUTLINE', dockStyle: 'SLIM_RAIL', uiFont: 'SYSTEM_BENGALI',
+  topTabsMode: 'ALWAYS_OFF', bgAnimation: 'CALM_VIGNETTE', surfaceStyle: 'AMOLED_PURE',
+  buttonStyle: 'NEON_BORDER', borderStyle: 'GLOW', buttonShape: 'ROUNDED_RECT', soundProfile: 'SILENT',
+  cardRoundness: 7, buttonRoundness: 7, borderStroke: 1.0, toolbarRoundness: 7, glassBlur: 24,
 };
 
 export function loadSettings(): AppSettings {
@@ -148,6 +152,22 @@ export function loadSettings(): AppSettings {
       } else {
         merged.selectedPaletteId = migrateThemeId(parsed.selectedPaletteId);
       }
+      try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged)); } catch { /* ignore */ }
+    }
+    if (!parsed.__screenshotInterfaceV2) {
+      // One-time: match Abd's real Android interface from his screenshot PDF
+      // (Champagne Ochre Dark, Slim Edge rail, Minimal Tile folders, tabs Always Off).
+      merged.__screenshotInterfaceV2 = true;
+      merged.selectedPaletteId = 'ochre';
+      merged.themeMode = 'DARK';
+      merged.folderStyle = 'MINIMAL_OUTLINE';
+      merged.dockStyle = 'SLIM_RAIL';
+      merged.topTabsMode = 'ALWAYS_OFF';
+      merged.surfaceStyle = 'AMOLED_PURE'; merged.buttonStyle = 'NEON_BORDER';
+      merged.borderStyle = 'GLOW'; merged.buttonShape = 'ROUNDED_RECT';
+      merged.soundProfile = 'SILENT'; merged.bgAnimation = 'CALM_VIGNETTE';
+      merged.cardRoundness = 7; merged.buttonRoundness = 7; merged.borderStroke = 1.0;
+      merged.toolbarRoundness = 7; merged.glassBlur = 24;
       try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged)); } catch { /* ignore */ }
     }
     return merged;

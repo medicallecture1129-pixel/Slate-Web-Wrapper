@@ -18,6 +18,9 @@ import {
   Lock,
   Merge,
   Palette,
+  RefreshCw,
+  Mic,
+  LayoutGrid,
   MoreVertical,
   Pin,
   Plus,
@@ -86,6 +89,7 @@ export function HomeScreen() {
     downloadDocumentSlatePackage,
     downloadDocumentImages,
     notify,
+    refreshLibrary,
   } = useApp();
 
   const [plusMenuOpen, setPlusMenuOpen] = useState(false);
@@ -211,29 +215,32 @@ export function HomeScreen() {
     <div>
       {/* Android TopAppBar: surface bar, titleLarge title, icon-only actions */}
       <header
-        className="sticky top-0 z-20 backdrop-blur-xl border-b"
-        style={{ background: resolvedTheme.surface, borderColor: resolvedTheme.border, color: resolvedTheme.text }}
+        className="sticky top-0 z-20 border-b"
+        style={{ background: resolvedTheme.isDark ? 'rgba(20,18,12,0.97)' : resolvedTheme.surface, borderColor: resolvedTheme.dockBorder, color: resolvedTheme.text }}
       >
-        <div className="flex items-center h-16 pl-4 pr-1 max-w-7xl mx-auto">
-          <h1 className="flex-1 text-[20px] leading-[26px] font-semibold truncate">{strings.homeTitle}</h1>
+        <div className="flex items-center h-[62px] pl-4 pr-1.5">
+          <h1 className="flex-1 text-[21px] leading-[26px] font-medium truncate">{strings.homeTitle}</h1>
+          <button type="button" aria-label="Rescan workspace" onClick={() => void refreshLibrary()}
+            className="w-11 h-11 flex items-center justify-center rounded-full active:scale-95">
+            <RefreshCw size={23} color="#2DD4BF" />
+          </button>
           <button type="button" aria-label="Search" onClick={() => setOverlayScreen('SEARCH')}
-            className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-black/5">
-            <Search size={24} />
+            className="w-11 h-11 flex items-center justify-center rounded-full active:scale-95">
+            <Search size={24} color="#38BDF8" />
           </button>
           <button type="button" aria-label="Theme Store" onClick={() => setOverlayScreen('THEME_STORE')}
-            className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-black/5"
-            style={{ color: resolvedTheme.accent }}>
-            <Palette size={24} />
+            className="w-11 h-11 flex items-center justify-center rounded-full active:scale-95">
+            <Palette size={24} color="#C084FC" />
           </button>
           <button type="button" aria-label={isGridView ? strings.listView : strings.gridView}
             onClick={() => setIsGridView(!isGridView)}
-            className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-black/5">
-            {isGridView ? <List size={24} /> : <Grid size={24} />}
+            className="w-11 h-11 flex items-center justify-center rounded-full active:scale-95">
+            {isGridView ? <LayoutGrid size={23} color="#F5F0E1" /> : <Grid size={23} color="#F5F0E1" />}
           </button>
           <div className="relative">
             <button type="button" aria-label="Sort" onClick={() => setSortMenuOpen((v) => !v)}
               className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-black/5">
-              <ArrowDownUp size={24} />
+              <ArrowDownUp size={23} color="#F5F0E1" />
             </button>
             {sortMenuOpen && (
               <div className="absolute right-0 top-11 z-30 w-56 rounded-xl p-1.5 shadow-2xl border text-sm space-y-0.5"
@@ -264,14 +271,18 @@ export function HomeScreen() {
               </div>
             )}
           </div>
+          <button type="button" aria-label="Voice search" onClick={() => setOverlayScreen('SEARCH')}
+            className="w-11 h-11 flex items-center justify-center rounded-full active:scale-95">
+            <Mic size={24} color="#FB7185" />
+          </button>
           <button type="button" aria-label={strings.recycleBin} onClick={() => setOverlayScreen('RECYCLE_BIN')}
-            className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-black/5">
-            <Trash2 size={24} />
+            className="w-11 h-11 flex items-center justify-center rounded-full active:scale-95">
+            <Trash2 size={23} color="#F87171" />
           </button>
         </div>
       </header>
 
-      <div className="px-3 max-w-7xl mx-auto space-y-3 pb-32 pt-1">
+      <div className="px-[14px] space-y-2.5 pb-32 pt-2">
       {/* Multi-select action bar */}
       {multiSelect && (
         <div
@@ -338,7 +349,7 @@ export function HomeScreen() {
                 else setSmartFilter(f);
                 setSelectedTagFilterId(null);
               }}
-              className="px-3.5 h-8 rounded-full text-sm font-medium whitespace-nowrap border transition"
+              className="px-4 h-[34px] rounded-full text-[14px] font-medium whitespace-nowrap border transition"
               style={{
                 background: selected ? resolvedTheme.accent : resolvedTheme.surface,
                 color: selected ? resolvedTheme.accentFg : resolvedTheme.muted,
@@ -356,7 +367,7 @@ export function HomeScreen() {
               key={t.id}
               type="button"
               onClick={() => { setSmartFilter('BY_TAG'); setSelectedTagFilterId(t.id); }}
-              className="px-3.5 h-8 rounded-full text-sm font-medium whitespace-nowrap border transition"
+              className="px-4 h-[34px] rounded-full text-[14px] font-medium whitespace-nowrap border transition"
               style={{
                 background: selected ? resolvedTheme.accent : resolvedTheme.surface,
                 color: selected ? resolvedTheme.accentFg : resolvedTheme.muted,
@@ -370,11 +381,11 @@ export function HomeScreen() {
       </div>
 
       {/* Breadcrumb (Android: below chips, only inside a folder) */}
-      {smartFilter === 'NONE' && breadcrumbs.length > 0 && (
+      {smartFilter === 'NONE' && (
         <div className="flex items-center gap-1 overflow-x-auto px-1 py-1 text-sm">
           <button type="button" onClick={() => setCurrentFolderId(null)}
-            className="flex items-center gap-1 font-semibold whitespace-nowrap" style={{ color: resolvedTheme.accent }}>
-            <Folder size={16} /> {strings.navHome}
+            className="flex items-center gap-1.5 text-[14px] whitespace-nowrap" style={{ color: resolvedTheme.muted }}>
+            <Folder size={15} color="#D4B059" fill="#D4B059" /> Slate
           </button>
           {breadcrumbs.map((b) => (
             <React.Fragment key={b.id}>
@@ -392,21 +403,19 @@ export function HomeScreen() {
       {/* Folders Section */}
       {visibleFolders.length > 0 && (
         <section className="space-y-2.5">
-          <h2 className="text-sm font-bold">Folders ({visibleFolders.length})</h2>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-2.5">
+          <div className="flex items-center gap-3"><h2 className="text-[14px] font-medium" style={{color:resolvedTheme.accent}}>Folders ({visibleFolders.length})</h2><div className="flex-1 h-px" style={{background:resolvedTheme.dockBorder}} /></div>
+          <div className="grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-4 gap-[10px]">
             {visibleFolders.map((f) => (
               <div
                 key={f.id}
                 onClick={() => handleFolderClick(f)}
-                className="relative p-3 border cursor-pointer transition flex items-center justify-between gap-2"
+                className="relative px-3.5 h-[68px] border-[1.5px] cursor-pointer transition flex items-center justify-between gap-2"
                 style={{
                   background: resolvedTheme.surface,
                   borderColor: resolvedTheme.border,
                   borderRadius: resolvedTheme.preset.radii.cardPx,
                 }}
               >
-                <div aria-hidden className="absolute -top-[5px] left-3 w-10 h-[5px] rounded-t-[5px]"
-                  style={{ background: `${f.colorHex}B8` }} />
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div
                     className="w-[38px] h-[38px] rounded-[10px] flex items-center justify-center shrink-0"
@@ -419,9 +428,6 @@ export function HomeScreen() {
                       {f.isPinned && <Pin size={14} style={{ color: resolvedTheme.secondary }} />}
                       <span className="truncate">{f.name}</span>
                     </div>
-                    <div className="text-[12.5px] tabular-nums" style={{ color: resolvedTheme.muted }}>
-                      {documents.filter((d) => !d.deletedAt && d.folderId === f.id).length} files
-                    </div>
                   </div>
                 </div>
 
@@ -433,7 +439,7 @@ export function HomeScreen() {
                   }}
                   className="p-1 rounded-lg hover:opacity-75"
                 >
-                  <MoreVertical size={15} />
+                  <span className="flex flex-col items-center gap-[3px] py-1" aria-hidden><span className="w-[5px] h-[5px] rounded-full bg-sky-400"/><span className="w-[5px] h-[5px] rounded-full bg-amber-400"/><span className="w-[5px] h-[5px] rounded-full bg-teal-300"/></span>
                 </button>
 
                 {openMenuFolderId === f.id && (
@@ -495,7 +501,7 @@ export function HomeScreen() {
       {/* Documents Section */}
       <section className="space-y-2.5">
         {visibleDocuments.length > 0 && (
-          <h2 className="text-sm font-bold">Documents ({visibleDocuments.length})</h2>
+          <div className="flex items-center gap-3 pt-1"><h2 className="text-[14px] font-medium" style={{color:resolvedTheme.accent}}>Documents ({visibleDocuments.length})</h2><div className="flex-1 h-px" style={{background:resolvedTheme.dockBorder}} /></div>
         )}
 
         {visibleDocuments.length === 0 && visibleFolders.length === 0 ? (
@@ -504,7 +510,7 @@ export function HomeScreen() {
             <div className="text-base font-semibold">{strings.emptyFolderTitle}</div>
           </div>
         ) : visibleDocuments.length === 0 ? null : isGridView ? (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-2.5">
+          <div className="grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-4 gap-[10px]">
             {visibleDocuments.map((doc) => {
               const isSel = selectedDocIds.has(doc.id);
               const docTags = tags.filter((t) =>
@@ -514,14 +520,14 @@ export function HomeScreen() {
                 <div
                   key={doc.id}
                   onClick={() => (multiSelect ? toggleDocSelection(doc.id) : openDocumentEditor(doc.id, doc.lastOpenedPage))}
-                  className="relative p-2.5 border cursor-pointer hover:scale-[1.01] transition flex flex-col gap-2"
+                  className="relative border-[1.5px] overflow-hidden cursor-pointer transition flex flex-col"
                   style={{
                     background: resolvedTheme.surface,
                     borderColor: isSel ? resolvedTheme.accent : resolvedTheme.border,
                     borderRadius: resolvedTheme.preset.radii.cardPx,
                   }}
                 >
-                  <div className="relative aspect-[3/4] rounded-xl overflow-hidden bg-white border flex items-center justify-center">
+                  <div className="relative aspect-[1.28] overflow-hidden bg-[#111] flex items-center justify-center">
                     {doc.thumbDataUrl ? (
                       <img src={doc.thumbDataUrl} alt={doc.name} className="w-full h-full object-cover" />
                     ) : (
@@ -540,21 +546,21 @@ export function HomeScreen() {
                         e.stopPropagation();
                         toggleFavoriteDocument(doc.id);
                       }}
-                      className="absolute top-2 right-2 p-1 rounded-full bg-black/45 text-white"
+                      className="absolute top-2 right-2 w-8 h-8 flex items-center justify-center rounded-full bg-black/55 text-white"
                     >
-                      <Star size={13} className={doc.isFavorite ? 'text-amber-400 fill-amber-400' : ''} />
+                      <Star size={17} className={doc.isFavorite ? 'text-amber-400 fill-amber-400' : 'text-amber-400'} />
                     </button>
-
-                    <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-900/75 text-white tabular-nums">
-                      {doc.pageCount}p
-                    </span>
                   </div>
 
-                  <div className="flex items-start justify-between gap-1">
+                  <div className="flex items-start justify-between gap-1 px-3 pt-2.5 pb-3">
                     <div className="min-w-0 flex-1">
-                      <div className="text-xs font-bold truncate">{doc.name}</div>
-                      <div className="text-[11px] opacity-65 tabular-nums">
-                        {formatFileSize(doc.sizeBytes)} • {new Date(doc.updatedAt).toLocaleDateString()}
+                      <div className="text-[15px] font-medium truncate">{doc.name}</div>
+                      <div className="text-[12px] tabular-nums truncate" style={{ color: resolvedTheme.muted }}>
+                        {doc.pageCount} pages • {formatFileSize(doc.sizeBytes)} • {new Date(doc.updatedAt).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}
+                      </div>
+                      <div className="flex gap-1.5 mt-1.5">
+                        <span className="px-2 py-[2px] rounded-md text-[11px] border" style={{ color:'#34D399', borderColor:'rgba(52,211,153,.55)', background:'rgba(52,211,153,.10)' }}>Synced</span>
+                        <span className="px-2 py-[2px] rounded-md text-[11px] border" style={{ color:'#38BDF8', borderColor:'rgba(56,189,248,.55)', background:'rgba(56,189,248,.10)' }}>Vector</span>
                       </div>
                       {docTags.length > 0 && (
                         <div className="flex flex-wrap gap-1 mt-1">
@@ -578,7 +584,7 @@ export function HomeScreen() {
                       }}
                       className="p-1 rounded-lg hover:opacity-75"
                     >
-                      <MoreVertical size={15} />
+                      <span className="flex flex-col items-center gap-[3px] py-1" aria-hidden><span className="w-[5px] h-[5px] rounded-full bg-sky-400"/><span className="w-[5px] h-[5px] rounded-full bg-amber-400"/><span className="w-[5px] h-[5px] rounded-full bg-teal-300"/></span>
                     </button>
                   </div>
 
@@ -675,12 +681,13 @@ export function HomeScreen() {
       </section>
 
       {/* Floating + Action Button & Creation Menu */}
-      <div className="fixed bottom-[104px] right-4 z-30">
+      <div className="fixed bottom-24 md:bottom-6 right-5 z-30">
         {plusMenuOpen && (
           <div
             className="mb-3 w-72 rounded-2xl p-2 shadow-2xl border space-y-1 text-xs backdrop-blur-xl"
             style={{ background: resolvedTheme.solidPopupBg, borderColor: resolvedTheme.dockBorder }}
           >
+            <div className="px-3 py-2 mb-1 rounded-lg text-center text-[12px] font-semibold" style={{background:'#06112F',color:'#BFDBFE'}}>Creates inside your Sync Folder only</div>
             <button
               type="button"
               onClick={() => {
@@ -758,7 +765,7 @@ export function HomeScreen() {
           type="button"
           onClick={() => setPlusMenuOpen((v) => !v)}
           aria-label="Add"
-          className="ml-auto flex items-center justify-center w-[52px] h-[52px] shadow-2xl transition active:scale-95"
+          className="ml-auto flex items-center justify-center w-[58px] h-[58px] shadow-2xl transition active:scale-95"
           style={{
             background: resolvedTheme.accent,
             color: resolvedTheme.accentFg,

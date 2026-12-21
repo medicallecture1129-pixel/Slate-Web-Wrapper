@@ -660,7 +660,7 @@ export const EnglishStrings: AppStrings = {
   moreOptions: 'More Options',
   newWhiteboard: 'New Whiteboard (MozaBook 16:9)',
   backgroundPanelTitle: 'Background',
-  treasureBoxTitle: 'Treasure Box',
+  treasureBoxTitle: 'Treasure box',
   whiteboardMode: 'Whiteboard Mode',
   colorBoardTitle: 'Color Board',
   unsavedExitTitle: 'Unsaved Changes',
