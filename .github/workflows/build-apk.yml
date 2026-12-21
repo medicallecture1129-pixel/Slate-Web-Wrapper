@@ -58,7 +58,16 @@ jobs:
               }
           }
           EOF
-          if [ -f gradlew ]; then chmod +x gradlew; ./gradlew -I /tmp/repos.init.gradle.kts assembleDebug --stacktrace; else gradle -I /tmp/repos.init.gradle.kts assembleDebug --stacktrace; fi
+          cat > /tmp/jvm.init.gradle <<'EOF'
+          allprojects {
+              tasks.configureEach { task ->
+                  if (task.name.startsWith('compile') && task.name.endsWith('Kotlin')) {
+                      task.kotlinOptions.jvmTarget = '1.8'
+                  }
+              }
+          }
+          EOF
+          if [ -f gradlew ]; then chmod +x gradlew; ./gradlew -I /tmp/repos.init.gradle.kts -I /tmp/jvm.init.gradle assembleDebug --stacktrace; else gradle -I /tmp/repos.init.gradle.kts -I /tmp/jvm.init.gradle assembleDebug --stacktrace; fi
       - name: Verify APK
         run: |
           APK=$(find . -path '*/outputs/apk/debug/*.apk' -type f | head -n 1)
