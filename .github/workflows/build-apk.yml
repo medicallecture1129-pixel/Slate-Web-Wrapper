@@ -17,17 +17,47 @@ jobs:
         run: |
           ls -lh
           rm -rf /tmp/slate-src && mkdir -p /tmp/slate-src
+          unzip -l Slate-Web-Wrapper.zip | head -n 300
           unzip -q Slate-Web-Wrapper.zip -d /tmp/slate-src
+          echo "--- Extracted tree ---"
+          find /tmp/slate-src -maxdepth 4 -print | sort | head -n 300
           find /tmp/slate-src -maxdepth 5 \( -name settings.gradle -o -name settings.gradle.kts \) -print
-          SRC=$(find /tmp/slate-src -path '*android-wrapper*' \( -name settings.gradle -o -name settings.gradle.kts \) -print | head -n 1)
-          if [ -z "$SRC" ]; then SRC=$(find /tmp/slate-src -maxdepth 5 \( -name settings.gradle -o -name settings.gradle.kts \) -print | head -n 1); fi
+          SRC=$(find /tmp/slate-src -path '*android-wrapper*' \( -name settings.gradle -o -name settings.gradle.kts \) -print | head -n1)
+          if [ -z "$SRC" ]; then SRC=$(find /tmp/slate-src -maxdepth 5 \( -name settings.gradle -o -name settings.gradle.kts \) -print | head -n1); fi
           test -n "$SRC"
           SRC=$(dirname "$SRC")
           echo "Android project: $SRC"
           cp -a "$SRC"/. ./
+          for f in app/build.gradle.kts app/build.gradle; do
+            if [ -f "$f" ]; then
+              sed -i -E 's/versionCode[[:space:]]*=[[:space:]]*[0-9]+/versionCode = 2/; s/versionName[[:space:]]*=[[:space:]]*"[^"]*"/versionName = "1.1"/; s/versionCode[[:space:]]+[0-9]+/versionCode 2/; s/versionName[[:space:]]+"[^"]*"/versionName "1.1"/' "$f"
+              echo "Patched $f to versionName 1.1 versionCode 2"
+              grep -nE 'versionCode|versionName' "$f" || true
+            fi
+          done
           ls -la
           cat settings.gradle.kts 2>/dev/null || cat settings.gradle 2>/dev/null || true
           cat app/build.gradle.kts 2>/dev/null || cat app/build.gradle 2>/dev/null || true
+      - name: Publish website files from zip
+        run: |
+          WEB=$(find /tmp/slate-src -maxdepth 4 -name index.html -not -path '*android-wrapper*' -print | head -n1)
+          if [ -z "$WEB" ]; then WEB=$(find /tmp/slate-src -maxdepth 4 -name package.json -not -path '*android-wrapper*' -not -path '*node_modules*' -print | head -n1); fi
+          if [ -z "$WEB" ]; then WEB=$(find /tmp/slate-src -path '*assets*' -name index.html -print | head -n1); fi
+          echo "Website marker: $WEB"
+          if [ -n "$WEB" ]; then
+            WEBDIR=$(dirname "$WEB")
+            echo "Website dir: $WEBDIR"
+            rm -rf website && mkdir -p website
+            rsync -a --exclude android-wrapper --exclude node_modules --exclude .git "$WEBDIR"/ website/
+            find website -maxdepth 3 -print | sort | head -n 200
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add website
+            if git diff --cached --quiet; then echo "Website unchanged"; else git commit -m "Extract Slate website for Vercel" && git push origin HEAD:main; fi
+          else
+            echo "No website index.html/package.json found in zip"
+            find /tmp/slate-src -maxdepth 3 -print | sort
+          fi
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
@@ -36,57 +66,34 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.7'
+          gradle-version: '8.9'
       - name: Build debug APK
-        run: |
-          printf '\nandroid.useAndroidX=true\nandroid.nonTransitiveRClass=true\norg.gradle.jvmargs=-Xmx2048m\n' >> gradle.properties
-          cat gradle.properties
-          cat > /tmp/repos.init.gradle.kts <<'EOF'
-          beforeSettings {
-              pluginManagement {
-                  repositories {
-                      google()
-                      mavenCentral()
-                      gradlePluginPortal()
-                  }
-              }
-              dependencyResolutionManagement {
-                  repositories {
-                      google()
-                      mavenCentral()
-                  }
-              }
-          }
-          EOF
-          cat > /tmp/jvm.init.gradle <<'EOF'
-          allprojects {
-              tasks.configureEach { task ->
-                  if (task.name.startsWith('compile') && task.name.endsWith('Kotlin')) {
-                      task.kotlinOptions.jvmTarget = '1.8'
-                  }
-              }
-          }
-          EOF
-          if [ -f gradlew ]; then chmod +x gradlew; ./gradlew -I /tmp/repos.init.gradle.kts -I /tmp/jvm.init.gradle assembleDebug --stacktrace; else gradle -I /tmp/repos.init.gradle.kts -I /tmp/jvm.init.gradle assembleDebug --stacktrace; fi
+        run: gradle :app:assembleDebug --stacktrace
       - name: Verify APK
         run: |
-          APK=$(find . -path '*/outputs/apk/debug/*.apk' -type f | head -n 1)
+          APK=$(find app/build/outputs/apk -name '*.apk' | head -n1)
+          echo "APK: $APK"
           test -n "$APK"
-          echo "Built APK: $APK"
-          cp "$APK" Slate.apk
-          ls -lh Slate.apk
-          sha256sum Slate.apk
-          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort | tail -n 1)
-          "$AAPT" dump badging Slate.apk | head -n 20
+          cp "$APK" Slate-debug.apk
+          cp "$APK" Slate-v1.1.apk
+          ls -lh Slate-debug.apk Slate-v1.1.apk
+          sha256sum Slate-v1.1.apk
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort | tail -n1)
+          "$AAPT" dump badging Slate-v1.1.apk | head -n 20 | tee /tmp/badging.txt
+          grep -q "versionCode='2'" /tmp/badging.txt
+          grep -q "versionName='1.1'" /tmp/badging.txt
+          echo "Verified Slate v1.1 versionCode 2"
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Slate
-          path: Slate.apk
-      - name: Publish latest APK release
+          name: Slate-v1.1-apk
+          path: Slate-v1.1.apk
+      - name: Publish APK to release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-latest
-          name: Slate Android App
-          files: Slate.apk
-          body: Latest debug build of the Slate web wrapper.
+          name: Slate v1.1 APK
+          body: Latest Slate v1.1 (versionCode 2) debug APK built by GitHub Actions.
+          files: |
+            Slate-v1.1.apk
+            Slate-debug.apk
