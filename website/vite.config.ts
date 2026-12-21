@@ -3,6 +3,9 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
+  // Relative asset paths so the same build works on Vercel AND bundled
+  // inside the Android wrapper (appassets.androidplatform.net).
+  base: './',
   plugins: [react(), tailwindcss()],
   server: {
     host: '0.0.0.0',
