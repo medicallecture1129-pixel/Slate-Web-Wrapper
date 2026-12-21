@@ -26,6 +26,7 @@ jobs:
           echo "Android project: $SRC"
           cp -a "$SRC"/. ./
           ls -la
+          cat settings.gradle.kts 2>/dev/null || cat settings.gradle 2>/dev/null || true
           grep -RInE "applicationId|versionCode|versionName|compileSdk|targetSdk|minSdk" app/build.gradle app/build.gradle.kts 2>/dev/null || true
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -38,7 +39,24 @@ jobs:
           gradle-version: '8.7'
       - name: Build debug APK
         run: |
-          if [ -f gradlew ]; then chmod +x gradlew; ./gradlew assembleDebug --stacktrace; else gradle assembleDebug --stacktrace; fi
+          cat > /tmp/repos.init.gradle.kts <<'EOF'
+          beforeSettings {
+              pluginManagement {
+                  repositories {
+                      google()
+                      mavenCentral()
+                      gradlePluginPortal()
+                  }
+              }
+              dependencyResolutionManagement {
+                  repositories {
+                      google()
+                      mavenCentral()
+                  }
+              }
+          }
+          EOF
+          if [ -f gradlew ]; then chmod +x gradlew; ./gradlew -I /tmp/repos.init.gradle.kts assembleDebug --stacktrace; else gradle -I /tmp/repos.init.gradle.kts assembleDebug --stacktrace; fi
       - name: Verify APK
         run: |
           APK=$(find . -path '*/outputs/apk/debug/*.apk' -type f | head -n 1)
