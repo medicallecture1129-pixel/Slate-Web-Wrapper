@@ -34,7 +34,7 @@ jobs:
               grep -nE 'versionCode|versionName' "$f" || true
             fi
           done
-          ls -la
+          grep -rn '\.Class' app/src/main/java || true; find app/src/main/java -name '*.kt' -exec sed -i -E 's/\.Class([^A-Za-z0-9_])/::class.java\1/g; s/::Class([^A-Za-z0-9_])/::class.java\1/g' {} +; grep -rn 'class.java' app/src/main/java || true; nl -ba app/src/main/java/com/slate/app/OverlayService.kt | sed -n '50,65p' || true; ls -la
       - name: Publish website files from zip
         run: |
           WEB=$(find /tmp/slate-src -maxdepth 4 -name index.html -not -path '*android-wrapper*' -print | head -n1)
