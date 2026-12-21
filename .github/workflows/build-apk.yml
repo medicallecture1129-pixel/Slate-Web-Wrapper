@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: build-slate-apk
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -45,7 +49,7 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add website
-            if git diff --cached --quiet; then echo "Website unchanged"; else git commit -m "Extract Slate website for Vercel" && git push origin HEAD:main; fi
+            if git diff --cached --quiet; then echo "Website unchanged"; else git commit -m "Extract Slate website for Vercel" && git fetch origin main && git rebase origin/main && git push origin HEAD:main; fi
           fi
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -74,11 +78,9 @@ jobs:
                   google()
                   mavenCentral()
               }
-              tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
-                  compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_1_8)
-              }
           }
           EOF
+          printf '\n%s\n' 'tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach { compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_1_8) }' >> app/build.gradle.kts
           cat settings.gradle.kts
           cat app/build.gradle.kts
           if [ -x ./gradlew ]; then ./gradlew --init-script /tmp/repos.init.gradle :app:assembleDebug --stacktrace; else gradle --init-script /tmp/repos.init.gradle :app:assembleDebug --stacktrace; fi
@@ -92,7 +94,8 @@ jobs:
           ls -lh Slate.apk Slate-v1.1.apk
           sha256sum Slate-v1.1.apk
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort | tail -n1)
-          "$AAPT" dump badging Slate-v1.1.apk | head -n 20 | tee /tmp/badging.txt
+          "$AAPT" dump badging Slate-v1.1.apk > /tmp/badging.txt
+          head -n 20 /tmp/badging.txt
           grep -q "versionCode='2'" /tmp/badging.txt
           grep -q "versionName='1.1'" /tmp/badging.txt
           echo "Verified Slate v1.1 versionCode 2"
