@@ -27,7 +27,7 @@ jobs:
           cp -a "$SRC"/. ./
           ls -la
           cat settings.gradle.kts 2>/dev/null || cat settings.gradle 2>/dev/null || true
-          grep -RInE "applicationId|versionCode|versionName|compileSdk|targetSdk|minSdk" app/build.gradle app/build.gradle.kts 2>/dev/null || true
+          cat app/build.gradle.kts 2>/dev/null || cat app/build.gradle 2>/dev/null || true
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
@@ -39,6 +39,8 @@ jobs:
           gradle-version: '8.7'
       - name: Build debug APK
         run: |
+          printf '\nandroid.useAndroidX=true\nandroid.nonTransitiveRClass=true\norg.gradle.jvmargs=-Xmx2048m\n' >> gradle.properties
+          cat gradle.properties
           cat > /tmp/repos.init.gradle.kts <<'EOF'
           beforeSettings {
               pluginManagement {
