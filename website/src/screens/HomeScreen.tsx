@@ -17,6 +17,7 @@ import {
   List,
   Lock,
   Merge,
+  Palette,
   MoreVertical,
   Pin,
   Plus,
@@ -60,6 +61,7 @@ export function HomeScreen() {
     unlockedFolders,
     unlockFolderWithPin,
     setOverlayScreen,
+    setActiveTab,
     openDocumentEditor,
     createFolder,
     renameFolder,
@@ -116,6 +118,7 @@ export function HomeScreen() {
 
   const [pinFolderPromptId, setPinFolderPromptId] = useState<string | null>(null);
   const [duplicateReportOpen, setDuplicateReportOpen] = useState(false);
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
 
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const imgToPdfInputRef = useRef<HTMLInputElement | null>(null);
@@ -147,7 +150,11 @@ export function HomeScreen() {
     const active = documents.filter((d) => !d.deletedAt);
     const weekAgo = Date.now() - 7 * 86400 * 1000;
     let list = active;
-    if (smartFilter === 'THIS_WEEK') {
+    if (smartFilter === 'SYNCED') {
+      list = active.filter((d) => d.originType === 'WORKSPACE');
+    } else if (smartFilter === 'EXTERNAL') {
+      list = active.filter((d) => d.originType !== 'WORKSPACE');
+    } else if (smartFilter === 'THIS_WEEK') {
       list = active.filter((d) => d.lastOpenedAt >= weekAgo);
     } else if (smartFilter === 'FAVORITES') {
       list = active.filter((d) => d.isFavorite);
@@ -201,115 +208,70 @@ export function HomeScreen() {
   };
 
   return (
-    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-5 pb-28">
-      {/* Header Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <button
-            type="button"
-            onClick={() => {
-              setSmartFilter('NONE');
-              setCurrentFolderId(null);
-            }}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold"
-            style={{ background: resolvedTheme.surface, border: `1px solid ${resolvedTheme.border}` }}
-          >
-            <Home size={14} style={{ color: resolvedTheme.accent }} />
-            <span>{strings.homeTitle}</span>
+    <div>
+      {/* Android TopAppBar: surface bar, titleLarge title, icon-only actions */}
+      <header
+        className="sticky top-0 z-20 backdrop-blur-xl border-b"
+        style={{ background: resolvedTheme.surface, borderColor: resolvedTheme.border, color: resolvedTheme.text }}
+      >
+        <div className="flex items-center h-16 pl-4 pr-1 max-w-7xl mx-auto">
+          <h1 className="flex-1 text-[20px] leading-[26px] font-semibold truncate">{strings.homeTitle}</h1>
+          <button type="button" aria-label="Search" onClick={() => setOverlayScreen('SEARCH')}
+            className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-black/5">
+            <Search size={24} />
           </button>
-          {breadcrumbs.map((b) => (
-            <React.Fragment key={b.id}>
-              <ChevronRight size={14} className="opacity-50" />
-              <button
-                type="button"
-                onClick={() => {
-                  setSmartFilter('NONE');
-                  setCurrentFolderId(b.id);
-                }}
-                className="px-2.5 py-1.5 rounded-xl text-xs font-semibold truncate max-w-[140px]"
-                style={{ background: resolvedTheme.surface2 }}
-              >
-                {b.name}
-              </button>
-            </React.Fragment>
-          ))}
-        </div>
-
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <button
-            type="button"
-            onClick={() => setOverlayScreen('SEARCH')}
-            className="px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 border"
-            style={{ background: resolvedTheme.surface, borderColor: resolvedTheme.border }}
-          >
-            <Search size={14} /> Search
+          <button type="button" aria-label="Theme Store" onClick={() => setActiveTab('SETTINGS')}
+            className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-black/5"
+            style={{ color: resolvedTheme.accent }}>
+            <Palette size={24} />
           </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              const nextOrder = sortOrder === 'DESC' ? 'ASC' : 'DESC';
-              if (nextOrder === 'ASC') {
-                const cycle: Record<typeof sortField, typeof sortField> = { DATE: 'NAME', NAME: 'SIZE', SIZE: 'DATE' };
-                setSortField(cycle[sortField]);
-              }
-              setSortOrder(nextOrder);
-            }}
-            className="px-2.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1 border"
-            style={{ background: resolvedTheme.surface, borderColor: resolvedTheme.border }}
-            title="Cycle Sort Field & Order"
-          >
-            <ArrowDownUp size={14} />
-            <span>{sortField} ({sortOrder})</span>
-          </button>
-
-          <button
-            type="button"
+          <button type="button" aria-label={isGridView ? strings.listView : strings.gridView}
             onClick={() => setIsGridView(!isGridView)}
-            className="p-2 rounded-xl border"
-            style={{ background: resolvedTheme.surface, borderColor: resolvedTheme.border }}
-            title={isGridView ? strings.listView : strings.gridView}
-          >
-            {isGridView ? <List size={15} /> : <Grid size={15} />}
+            className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-black/5">
+            {isGridView ? <List size={24} /> : <Grid size={24} />}
           </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setMultiSelect((m) => !m);
-              setSelectedDocIds(new Set());
-            }}
-            className="px-2.5 py-1.5 rounded-xl text-xs font-semibold border"
-            style={{
-              background: multiSelect ? resolvedTheme.accent : resolvedTheme.surface,
-              color: multiSelect ? resolvedTheme.accentFg : resolvedTheme.text,
-              borderColor: resolvedTheme.border,
-            }}
-          >
-            {multiSelect ? strings.doneLabel : 'Select'}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setDuplicateReportOpen(true)}
-            className="px-2.5 py-1.5 rounded-xl text-xs font-semibold border hidden sm:inline-flex items-center gap-1"
-            style={{ background: resolvedTheme.surface, borderColor: resolvedTheme.border }}
-          >
-            {strings.duplicateCheck}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setOverlayScreen('RECYCLE_BIN')}
-            className="px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1"
-            style={{ background: resolvedTheme.surface, borderColor: resolvedTheme.border }}
-          >
-            <Trash2 size={14} />
-            <span className="tabular-nums">{deletedDocuments.length}</span>
+          <div className="relative">
+            <button type="button" aria-label="Sort" onClick={() => setSortMenuOpen((v) => !v)}
+              className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-black/5">
+              <ArrowDownUp size={24} />
+            </button>
+            {sortMenuOpen && (
+              <div className="absolute right-0 top-11 z-30 w-56 rounded-xl p-1.5 shadow-2xl border text-sm space-y-0.5"
+                style={{ background: resolvedTheme.solidPopupBg, borderColor: resolvedTheme.dockBorder, color: resolvedTheme.text }}>
+                {([
+                  [`${strings.sortName} (A-Z)`, 'NAME', 'ASC'],
+                  [`${strings.sortName} (Z-A)`, 'NAME', 'DESC'],
+                  [`${strings.sortDate} (${strings.descending})`, 'DATE', 'DESC'],
+                  [`${strings.sortDate} (${strings.ascending})`, 'DATE', 'ASC'],
+                  [`${strings.sortSize} (${strings.descending})`, 'SIZE', 'DESC'],
+                ] as const).map(([lbl, f, o]) => (
+                  <button key={lbl} type="button"
+                    onClick={() => { setSortField(f); setSortOrder(o); setSortMenuOpen(false); }}
+                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-black/10"
+                    style={sortField === f && sortOrder === o ? { color: resolvedTheme.accent, fontWeight: 700 } : undefined}>
+                    {lbl}
+                  </button>
+                ))}
+                <button type="button" onClick={() => { setSortMenuOpen(false); setDuplicateReportOpen(true); }}
+                  className="w-full text-left px-3 py-2 rounded-lg hover:bg-black/10">
+                  {strings.duplicateCheck}
+                </button>
+                <button type="button"
+                  onClick={() => { setSortMenuOpen(false); setMultiSelect((m) => !m); setSelectedDocIds(new Set()); }}
+                  className="w-full text-left px-3 py-2 rounded-lg hover:bg-black/10">
+                  {multiSelect ? strings.doneLabel : 'Select'}
+                </button>
+              </div>
+            )}
+          </div>
+          <button type="button" aria-label={strings.recycleBin} onClick={() => setOverlayScreen('RECYCLE_BIN')}
+            className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-black/5">
+            <Trash2 size={24} />
           </button>
         </div>
-      </div>
+      </header>
 
+      <div className="px-3 max-w-7xl mx-auto space-y-3 pb-32 pt-1">
       {/* Multi-select action bar */}
       {multiSelect && (
         <div
@@ -354,81 +316,110 @@ export function HomeScreen() {
         </div>
       )}
 
-      {/* Smart Folders Row */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+      {/* Smart Folders Quick Strip — Android chip order and colours */}
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1 -mx-3 px-3">
         {([
-          ['NONE', 'All Workspace'],
+          ['NONE', strings.filterAll],
+          ['SYNCED', strings.filterSynced],
+          ['EXTERNAL', strings.filterExternal],
           ['THIS_WEEK', strings.smartThisWeek],
           ['FAVORITES', strings.smartFavorites],
           ['LARGE_FILES', strings.smartLargeFiles],
-        ] as const).map(([f, lbl]) => (
-          <button
-            key={f}
-            type="button"
-            onClick={() => {
-              setSmartFilter(f);
-              setSelectedTagFilterId(null);
-            }}
-            className="px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border transition"
-            style={{
-              background: smartFilter === f ? resolvedTheme.accent : resolvedTheme.surface,
-              color: smartFilter === f ? resolvedTheme.accentFg : resolvedTheme.text,
-              borderColor: resolvedTheme.border,
-            }}
-          >
-            {lbl}
-          </button>
-        ))}
-
-        {tags.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => {
-              setSmartFilter('BY_TAG');
-              setSelectedTagFilterId(t.id);
-            }}
-            className="px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border flex items-center gap-1.5"
-            style={{
-              background: smartFilter === 'BY_TAG' && selectedTagFilterId === t.id ? t.colorHex : resolvedTheme.surface,
-              color: smartFilter === 'BY_TAG' && selectedTagFilterId === t.id ? '#fff' : resolvedTheme.text,
-              borderColor: t.colorHex,
-            }}
-          >
-            <Tag size={12} /> #{t.name}
-          </button>
-        ))}
+        ] as const).map(([f, lbl]) => {
+          const selected = f === 'NONE'
+            ? smartFilter === 'NONE' && currentFolderId === null
+            : smartFilter === f;
+          return (
+            <button
+              key={f}
+              type="button"
+              onClick={() => {
+                if (f === 'NONE') { setSmartFilter('NONE'); setCurrentFolderId(null); }
+                else setSmartFilter(f);
+                setSelectedTagFilterId(null);
+              }}
+              className="px-3.5 h-8 rounded-full text-sm font-medium whitespace-nowrap border transition"
+              style={{
+                background: selected ? resolvedTheme.accent : resolvedTheme.surface,
+                color: selected ? resolvedTheme.accentFg : resolvedTheme.muted,
+                borderColor: selected ? resolvedTheme.accent : resolvedTheme.border,
+              }}
+            >
+              {lbl}
+            </button>
+          );
+        })}
+        {tags.map((t) => {
+          const selected = smartFilter === 'BY_TAG' && selectedTagFilterId === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => { setSmartFilter('BY_TAG'); setSelectedTagFilterId(t.id); }}
+              className="px-3.5 h-8 rounded-full text-sm font-medium whitespace-nowrap border transition"
+              style={{
+                background: selected ? resolvedTheme.accent : resolvedTheme.surface,
+                color: selected ? resolvedTheme.accentFg : resolvedTheme.muted,
+                borderColor: selected ? resolvedTheme.accent : resolvedTheme.border,
+              }}
+            >
+              #{t.name}
+            </button>
+          );
+        })}
       </div>
+
+      {/* Breadcrumb (Android: below chips, only inside a folder) */}
+      {smartFilter === 'NONE' && breadcrumbs.length > 0 && (
+        <div className="flex items-center gap-1 overflow-x-auto px-1 py-1 text-sm">
+          <button type="button" onClick={() => setCurrentFolderId(null)}
+            className="flex items-center gap-1 font-semibold whitespace-nowrap" style={{ color: resolvedTheme.accent }}>
+            <Folder size={16} /> {strings.navHome}
+          </button>
+          {breadcrumbs.map((b) => (
+            <React.Fragment key={b.id}>
+              <ChevronRight size={18} className="opacity-60 shrink-0" />
+              <button type="button" onClick={() => setCurrentFolderId(b.id)}
+                className="font-semibold whitespace-nowrap truncate max-w-[160px]"
+                style={{ color: b.id === currentFolderId ? resolvedTheme.text : resolvedTheme.accent }}>
+                {b.name}
+              </button>
+            </React.Fragment>
+          ))}
+        </div>
+      )}
 
       {/* Folders Section */}
       {visibleFolders.length > 0 && (
         <section className="space-y-2.5">
-          <h2 className="text-xs font-bold uppercase tracking-wider opacity-70">{strings.folders}</h2>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+          <h2 className="text-sm font-bold">Folders ({visibleFolders.length})</h2>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-2.5">
             {visibleFolders.map((f) => (
               <div
                 key={f.id}
                 onClick={() => handleFolderClick(f)}
-                className="relative p-3 border cursor-pointer hover:scale-[1.01] transition flex items-center justify-between gap-2"
+                className="relative p-3 border cursor-pointer transition flex items-center justify-between gap-2"
                 style={{
                   background: resolvedTheme.surface,
                   borderColor: resolvedTheme.border,
                   borderRadius: resolvedTheme.preset.radii.cardPx,
                 }}
               >
+                <div aria-hidden className="absolute -top-[5px] left-3 w-10 h-[5px] rounded-t-[5px]"
+                  style={{ background: `${f.colorHex}B8` }} />
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div
-                    className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                    className="w-[38px] h-[38px] rounded-[10px] flex items-center justify-center shrink-0"
                     style={{ background: `${f.colorHex}22`, color: f.colorHex }}
                   >
                     {f.isLocked ? <Lock size={18} /> : <Folder size={18} />}
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs font-bold truncate flex items-center gap-1">
-                      {f.isPinned && <Pin size={11} style={{ color: resolvedTheme.accent }} />}
+                    <div className="text-base font-semibold truncate flex items-center gap-1">
+                      {f.isPinned && <Pin size={14} style={{ color: resolvedTheme.secondary }} />}
                       <span className="truncate">{f.name}</span>
                     </div>
-                    <div className="text-[11px] opacity-65 tabular-nums">
+                    <div className="text-[12.5px] tabular-nums" style={{ color: resolvedTheme.muted }}>
                       {documents.filter((d) => !d.deletedAt && d.folderId === f.id).length} files
                     </div>
                   </div>
@@ -503,22 +494,17 @@ export function HomeScreen() {
 
       {/* Documents Section */}
       <section className="space-y-2.5">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs font-bold uppercase tracking-wider opacity-70">{strings.files}</h2>
-          <span className="text-xs opacity-65 tabular-nums">{visibleDocuments.length}</span>
-        </div>
+        {visibleDocuments.length > 0 && (
+          <h2 className="text-sm font-bold">Documents ({visibleDocuments.length})</h2>
+        )}
 
-        {visibleDocuments.length === 0 ? (
-          <div
-            className="p-10 text-center border rounded-2xl space-y-2"
-            style={{ background: resolvedTheme.surface, borderColor: resolvedTheme.border }}
-          >
-            <FileText size={32} className="mx-auto opacity-40" />
-            <div className="text-sm font-bold">{strings.emptyFolderTitle}</div>
-            <div className="text-xs opacity-70 max-w-md mx-auto">{strings.emptyFolderHint}</div>
+        {visibleDocuments.length === 0 && visibleFolders.length === 0 ? (
+          <div className="flex flex-col items-center justify-center text-center gap-2.5 py-24 px-8">
+            <FileText size={64} style={{ color: resolvedTheme.muted, opacity: 0.55 }} />
+            <div className="text-base font-semibold">{strings.emptyFolderTitle}</div>
           </div>
-        ) : isGridView ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
+        ) : visibleDocuments.length === 0 ? null : isGridView ? (
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-2.5">
             {visibleDocuments.map((doc) => {
               const isSel = selectedDocIds.has(doc.id);
               const docTags = tags.filter((t) =>
@@ -689,7 +675,7 @@ export function HomeScreen() {
       </section>
 
       {/* Floating + Action Button & Creation Menu */}
-      <div className="fixed bottom-20 md:bottom-7 right-6 z-30">
+      <div className="fixed bottom-[104px] right-4 z-30">
         {plusMenuOpen && (
           <div
             className="mb-3 w-72 rounded-2xl p-2 shadow-2xl border space-y-1 text-xs backdrop-blur-xl"
@@ -771,15 +757,15 @@ export function HomeScreen() {
         <button
           type="button"
           onClick={() => setPlusMenuOpen((v) => !v)}
-          className="ml-auto flex items-center gap-2 px-4 py-3.5 shadow-2xl font-bold text-sm transition hover:scale-105"
+          aria-label="Add"
+          className="ml-auto flex items-center justify-center w-[52px] h-[52px] shadow-2xl transition active:scale-95"
           style={{
             background: resolvedTheme.accent,
             color: resolvedTheme.accentFg,
             borderRadius: resolvedTheme.preset.radii.fabPx,
           }}
         >
-          {plusMenuOpen ? <X size={18} /> : <Plus size={18} />}
-          <span>Create</span>
+          <Plus size={24} style={{ transform: plusMenuOpen ? 'rotate(45deg)' : undefined, transition: 'transform .15s' }} />
         </button>
       </div>
 
@@ -1137,6 +1123,8 @@ export function HomeScreen() {
           </div>
         </div>
       )}
+
+      </div>
 
       <PinPromptModal
         open={Boolean(pinFolderPromptId)}

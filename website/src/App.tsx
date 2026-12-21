@@ -595,26 +595,38 @@ function Shell() {
       </main>
 
       {/* Bottom dock navigation */}
+      {/* Android FLOATING_PILL dock: full width, 12dp sides, 10dp bottom, 22dp radius */}
       <nav
-        className="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 rounded-3xl border px-2 py-1.5 shadow-2xl backdrop-blur-xl"
-        style={{ background: resolvedTheme.dockBg, borderColor: resolvedTheme.dockBorder }}
+        className="fixed bottom-2.5 left-3 right-3 z-30 flex items-stretch border shadow-2xl backdrop-blur-xl max-w-7xl mx-auto"
+        style={{
+          background: resolvedTheme.dockBg,
+          borderColor: resolvedTheme.dockBorder,
+          borderRadius: resolvedTheme.preset.radii.dockPx,
+        }}
       >
-        {TABS.map(({ id, labelKey, Icon }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setActiveTab(id)}
-            className="flex flex-col items-center gap-0.5 px-4 py-1.5 rounded-2xl text-[11px] font-bold transition active:scale-95"
-            style={
-              activeTab === id
-                ? { background: resolvedTheme.dockActiveBg, color: resolvedTheme.accent }
-                : { color: resolvedTheme.muted }
-            }
-          >
-            <Icon size={20} />
-            {strings[labelKey]}
-          </button>
-        ))}
+        {TABS.map(({ id, labelKey, Icon }) => {
+          const selected = activeTab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setActiveTab(id)}
+              className="flex-1 flex flex-col items-center gap-0.5 py-2 text-xs transition active:scale-95"
+              style={{
+                color: selected ? resolvedTheme.accent : resolvedTheme.muted,
+                fontWeight: selected ? 700 : 500,
+              }}
+            >
+              <span
+                className="flex items-center justify-center w-16 h-8 rounded-full"
+                style={selected ? { background: resolvedTheme.dockActiveBg } : undefined}
+              >
+                <Icon size={24} />
+              </span>
+              {strings[labelKey]}
+            </button>
+          );
+        })}
       </nav>
 
       {/* Overlay screens */}

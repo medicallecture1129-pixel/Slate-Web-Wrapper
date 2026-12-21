@@ -1,23 +1,17 @@
 import React, { useState } from 'react';
 import { Delete, Lock, ShieldCheck, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import slateLogoSplash from '../assets/slate_logo_splash.png';
 
 export function SplashOverlay() {
-  const { resolvedTheme, strings } = useApp();
+  const { resolvedTheme } = useApp();
+  // Android SplashScreen: theme background + 164dp logo only, no text.
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center p-6"
-      style={{ background: resolvedTheme.backgroundCss, color: resolvedTheme.text }}
+      className="fixed inset-0 z-50 flex items-center justify-center"
+      style={{ background: resolvedTheme.backgroundCss }}
     >
-      <div className="flex flex-col items-center gap-4 animate-pulse">
-        <img
-          src="/images/slate_logo_splash.png"
-          alt="SLATE Logo"
-          className="w-24 h-24 rounded-3xl shadow-2xl object-contain"
-        />
-        <h1 className="text-3xl font-extrabold tracking-widest">{strings.appName}</h1>
-        <p className="text-xs font-medium opacity-75 text-center">{strings.tagline}</p>
-      </div>
+      <img src={slateLogoSplash} alt="SLATE" className="w-[164px] h-[164px] object-contain" />
     </div>
   );
 }

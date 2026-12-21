@@ -3,7 +3,7 @@
 
 @font-face {
   font-family: "Plus Jakarta Sans";
-  src: url("/fonts/plus_jakarta_sans.ttf") format("truetype");
+  src: url("./assets/fonts/plus_jakarta_sans.ttf") format("truetype");
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -11,7 +11,7 @@
 
 @font-face {
   font-family: "Noto Sans Bengali";
-  src: url("/fonts/noto_sans_bengali.ttf") format("truetype");
+  src: url("./assets/fonts/noto_sans_bengali.ttf") format("truetype");
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -19,7 +19,7 @@
 
 @font-face {
   font-family: "Hind Siliguri";
-  src: url("/fonts/hind_siliguri.ttf") format("truetype");
+  src: url("./assets/fonts/hind_siliguri.ttf") format("truetype");
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -27,14 +27,15 @@
 
 @font-face {
   font-family: "JetBrains Mono";
-  src: url("/fonts/jetbrains_mono.ttf") format("truetype");
+  src: url("./assets/fonts/jetbrains_mono.ttf") format("truetype");
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
 }
 
 :root {
-  --slate-font-sans: "Plus Jakarta Sans", "Noto Sans Bengali", "Hind Siliguri", system-ui, -apple-system, sans-serif;
+  /* Android default uiFont = SYSTEM_BENGALI -> Noto Sans Bengali (Type.kt) */
+  --slate-font-sans: "Noto Sans Bengali", "Hind Siliguri", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --slate-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
@@ -81,3 +82,6 @@ body,
     display: none !important;
   }
 }
+
+.no-scrollbar::-webkit-scrollbar{display:none}
+.no-scrollbar{scrollbar-width:none}

@@ -16,7 +16,7 @@ import {
   TagEntity,
   VersionSnapshotEntity,
 } from '../types/models';
-import { PresetInkPalette, PresetHighlighterPalette } from '../theme/themes';
+import { PresetInkPalette, PresetHighlighterPalette, migrateThemeId } from '../theme/themes';
 
 const DB_NAME = 'SlateNotePdfDB';
 const DB_VERSION = 1;
@@ -24,22 +24,22 @@ const SETTINGS_KEY = 'slate_app_settings_v1';
 
 export const DefaultAppSettings: AppSettings = {
   themeMode: 'LIGHT',
-  selectedPaletteId: 'cyber-hud',
+  selectedPaletteId: 'sage', // Android default
   highContrast: false,
-  language: 'BANGLA',
+  language: 'ENGLISH', // Android default
   defaultPenStyle: 'BALLPOINT',
-  defaultPenColor: 0xff0f172a | 0,
-  defaultPenWidth: 4,
+  defaultPenColor: 0xff2563eb | 0,
+  defaultPenWidth: 3.5,
   defaultPenOpacity: 1,
   saveMode: 'EDITABLE',
   autoSaveEnabled: true,
-  autoSaveIntervalSec: 30,
+  autoSaveIntervalSec: 15,
   keepBackupBeforeReplace: true,
   palmRejection: true,
   stylusOnlyMode: false,
   stylusButtonAction: 'ERASER',
   handwritingSmoothing: true,
-  scribbleToErase: false,
+  scribbleToErase: true,
   shapeRecognition: true,
   oneHandedMode: false,
   leftHandedMode: false,
@@ -57,7 +57,7 @@ export const DefaultAppSettings: AppSettings = {
   pageBgColorArgb: 0xffffffff | 0,
   canvasBgColorArgb: null,
   homeBgColorArgb: null,
-  defaultPagePattern: 'BLANK',
+  defaultPagePattern: 'RULED',
   defaultPageSize: 'A4',
   defaultPageOrientation: 'PORTRAIT',
   customPageSizes: [],
@@ -118,7 +118,19 @@ export function loadSettings(): AppSettings {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return { ...DefaultAppSettings };
     const parsed = JSON.parse(raw);
-    return { ...DefaultAppSettings, ...parsed };
+    const merged = { ...DefaultAppSettings, ...parsed };
+    if (!parsed.__androidDesignV1) {
+      merged.__androidDesignV1 = true;
+      if (parsed.selectedPaletteId === 'cyber-hud' || !parsed.selectedPaletteId) {
+        merged.selectedPaletteId = 'sage';
+        merged.themeMode = 'LIGHT';
+        merged.language = 'ENGLISH';
+      } else {
+        merged.selectedPaletteId = migrateThemeId(parsed.selectedPaletteId);
+      }
+      try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged)); } catch { /* ignore */ }
+    }
+    return merged;
   } catch {
     return { ...DefaultAppSettings };
   }

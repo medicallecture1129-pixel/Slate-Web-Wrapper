@@ -192,17 +192,18 @@ export function SettingsScreen() {
           onChange={(v) => updateSettings({ highContrast: v })}
         />
 
-        {/* 18 SLATE Theme Studio */}
+        {/* 8 SLATE themes — same presets as Android */}
         <div className="pt-2 border-t space-y-3" style={{ borderColor: resolvedTheme.border }}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold">{strings.designThemeLabel}</span>
             <div className="flex gap-1 overflow-x-auto">
               {([
                 ['ALL', strings.themeCatAll],
-                ['CYBER', strings.themeCatCyber],
+                ['MINIMAL', strings.themeCatMinimal],
                 ['AURORA', strings.themeCatAurora],
-                ['NEBULA', strings.themeCatNebula],
                 ['SOLAR', strings.themeCatSolar],
+                ['PAPER', strings.themeCatPaper],
+                ['AMOLED', strings.themeCatAmoled],
               ] as Array<[SlateThemeCategory, string]>).map(([c, lbl]) => (
                 <button
                   key={c}

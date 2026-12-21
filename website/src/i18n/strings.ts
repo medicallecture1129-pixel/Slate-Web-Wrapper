@@ -20,6 +20,9 @@ export interface AppStrings {
   searchPlaceholder: string;
   smartFolders: string;
   smartThisWeek: string;
+  filterAll: string;
+  filterSynced: string;
+  filterExternal: string;
   smartFavorites: string;
   smartLargeFiles: string;
   smartByTag: string;
@@ -240,6 +243,9 @@ export interface AppStrings {
   themeCatAurora: string;
   themeCatNebula: string;
   themeCatSolar: string;
+  themeCatMinimal: string;
+  themeCatPaper: string;
+  themeCatAmoled: string;
   activeThemeBadge: string;
 }
 
@@ -254,6 +260,9 @@ export const BanglaStrings: AppStrings = {
   searchPlaceholder: 'ফাইল, PDF টেক্সট, ট্যাগ বা নোট খুঁজুন...',
   smartFolders: 'স্মার্ট ফোল্ডার',
   smartThisWeek: 'এই সপ্তাহে খোলা',
+  filterAll: 'All',
+  filterSynced: 'Synced',
+  filterExternal: 'External',
   smartFavorites: 'ফেভারিট',
   smartLargeFiles: 'বড় ফাইল',
   smartByTag: 'ট্যাগ অনুযায়ী',
@@ -469,11 +478,14 @@ export const BanglaStrings: AppStrings = {
   waveHeightLabel: 'ঢেউয়ের উচ্চতা',
   customSizeLabel: 'কাস্টম সাইজ',
   designThemeLabel: 'অ্যাপ থিম ও অরোরা স্টাইল (১৮টি)',
-  themeCatAll: 'সব (১৮)',
+  themeCatAll: 'সব (৮)',
   themeCatCyber: 'সাইবার',
   themeCatAurora: 'অরোরা',
   themeCatNebula: 'নেবুলা',
   themeCatSolar: 'সোলার',
+  themeCatMinimal: 'মিনিমাল',
+  themeCatPaper: 'পেপার',
+  themeCatAmoled: 'অ্যামোলেড',
   activeThemeBadge: 'সক্রিয়',
 };
 
@@ -488,6 +500,9 @@ export const EnglishStrings: AppStrings = {
   searchPlaceholder: 'Search files, PDF text, tags, notes...',
   smartFolders: 'Smart Folders',
   smartThisWeek: 'Opened This Week',
+  filterAll: 'All',
+  filterSynced: 'Synced',
+  filterExternal: 'External',
   smartFavorites: 'Favorites',
   smartLargeFiles: 'Large Files',
   smartByTag: 'By Tag',
@@ -703,11 +718,14 @@ export const EnglishStrings: AppStrings = {
   waveHeightLabel: 'Wave Height',
   customSizeLabel: 'Custom Size',
   designThemeLabel: 'App Theme & Aurora Styles (18)',
-  themeCatAll: 'All (18)',
+  themeCatAll: 'All (8)',
   themeCatCyber: 'Cyber',
   themeCatAurora: 'Aurora',
   themeCatNebula: 'Nebula',
   themeCatSolar: 'Solar',
+  themeCatMinimal: 'Minimal',
+  themeCatPaper: 'Paper',
+  themeCatAmoled: 'AMOLED',
   activeThemeBadge: 'Active',
 };
 

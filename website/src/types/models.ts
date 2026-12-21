@@ -2,7 +2,8 @@ export type AppLanguage = 'BANGLA' | 'ENGLISH';
 
 export type ThemeMode = 'LIGHT' | 'DARK' | 'SYSTEM';
 
-export type SlateThemeCategory = 'ALL' | 'CYBER' | 'AURORA' | 'NEBULA' | 'SOLAR';
+export type SlateThemeCategory =
+  | 'ALL' | 'MINIMAL' | 'CYBER' | 'AURORA' | 'NEBULA' | 'SOLAR' | 'PAPER' | 'AMOLED' | 'CUSTOM';
 
 export type SaveMode = 'EDITABLE' | 'FLATTEN';
 
@@ -393,7 +394,7 @@ export interface GlobalSearchHit {
 
 export type SortField = 'NAME' | 'DATE' | 'SIZE';
 export type SortOrder = 'ASC' | 'DESC';
-export type SmartFilter = 'NONE' | 'THIS_WEEK' | 'FAVORITES' | 'LARGE_FILES' | 'BY_TAG';
+export type SmartFilter = 'NONE' | 'SYNCED' | 'EXTERNAL' | 'THIS_WEEK' | 'FAVORITES' | 'LARGE_FILES' | 'BY_TAG';
 
 export type EditorTool =
   | 'SELECT'
@@ -433,6 +434,7 @@ export type PaletteTarget =
 export interface AppSettings {
   themeMode: ThemeMode;
   selectedPaletteId: string;
+  __androidDesignV1?: boolean;
   highContrast: boolean;
   language: AppLanguage;
   defaultPenStyle: PenStyle;
